@@ -1,0 +1,2729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StarCrossed — Hollywood Relationship Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poiret+One&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --midnight: #12101c;
+    --midnight-2: #1a1728;
+    --champagne: #d8b26e;
+    --champagne-dim: #8a7448;
+    --ivory: #f1e9d8;
+    --rose: #c98a93;
+    --rose-dim: #7d515b;
+    --slate: #6d6a80;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: radial-gradient(ellipse at 30% 20%, var(--midnight-2) 0%, var(--midnight) 65%);
+    color: var(--ivory);
+    font-family: 'Jost', sans-serif;
+    font-weight: 300;
+  }
+  #graph { position: absolute; inset: 0; cursor: grab; }
+  #graph:active { cursor: grabbing; }
+
+  .panel {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: 330px;
+    padding: 26px;
+    background: linear-gradient(90deg, rgba(18,16,28,0.94) 70%, rgba(18,16,28,0));
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+  }
+  .panel > * { pointer-events: auto; }
+
+  .deco-rule {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--champagne-dim);
+    margin: 10px 0 12px;
+  }
+  .deco-rule::before, .deco-rule::after {
+    content: ""; flex: 1; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--champagne-dim));
+  }
+  .deco-rule::after { background: linear-gradient(90deg, var(--champagne-dim), transparent); }
+  .deco-rule span { font-size: 9px; letter-spacing: 2px; }
+
+  h1 {
+    font-family: 'Poiret One', cursive;
+    font-size: 40px;
+    line-height: 1.1;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--champagne);
+    text-shadow: 0 0 24px rgba(216,178,110,0.25);
+  }
+  .brand-sub {
+    font-size: 11px;
+    letter-spacing: 3.5px;
+    text-transform: uppercase;
+    color: var(--ivory);
+    opacity: 0.85;
+    margin-top: 7px;
+  }
+  .subtitle {
+    font-size: 12.5px;
+    letter-spacing: 0.4px;
+    color: var(--slate);
+    margin-bottom: 10px;
+    line-height: 1.5;
+  }
+  .subtitle b { color: var(--ivory); font-weight: 500; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 6px 16px;
+    font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--slate);
+    margin-bottom: 14px;
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend i {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--midnight-2); display: inline-block;
+  }
+  .legend .g i { border: 1.5px solid var(--champagne); }
+  .legend .m i { border: 1.5px solid var(--rose); }
+  .legend i.line {
+    width: 18px; height: 0; border-radius: 0; background: none;
+    border: none; border-top: 1.5px solid var(--champagne-dim);
+  }
+  .legend i.line.dash { border-top-style: dashed; }
+
+  /* ── Trace-a-chain search ───────────────────── */
+  .search { position: relative; margin-bottom: 14px; }
+  .search-row {
+    display: flex; align-items: center;
+    background: rgba(26,23,40,0.85);
+    border: 1px solid rgba(216,178,110,0.35);
+  }
+  .search-row + .search-row { border-top: none; }
+  .search-row .tag {
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--champagne-dim);
+    padding: 0 0 0 12px;
+    width: 52px;
+    flex-shrink: 0;
+  }
+  .search-row input {
+    flex: 1;
+    background: none;
+    border: none;
+    color: var(--ivory);
+    font-family: 'Jost', sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    padding: 9px 12px 9px 4px;
+    outline: none;
+    min-width: 0;
+  }
+  .search-row input::placeholder { color: var(--slate); }
+  .search-row:focus-within { border-color: var(--champagne); }
+  .search .results {
+    position: absolute; top: calc(100% - 1px); left: 0; right: 0;
+    background: #1e1a2e;
+    border: 1px solid rgba(216,178,110,0.35);
+    z-index: 30;
+    max-height: 218px; overflow-y: auto;
+  }
+  .search .results button {
+    display: flex; justify-content: space-between; align-items: baseline;
+    width: 100%;
+    background: none; border: none;
+    border-top: 1px dotted rgba(109,106,128,0.3);
+    color: var(--ivory);
+    font-family: 'Jost', sans-serif;
+    font-size: 13px;
+    padding: 8px 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .search .results button:first-child { border-top: none; }
+  .search .results button:hover, .search .results button:focus-visible {
+    background: rgba(216,178,110,0.12); outline: none;
+  }
+  .search .results .r-role { color: var(--slate); font-size: 10.5px; letter-spacing: 0.5px; margin-left: 8px; }
+
+  .card {
+    border: 1px solid rgba(216,178,110,0.35);
+    background: rgba(26,23,40,0.85);
+    padding: 16px 18px 12px;
+    position: relative;
+    min-height: 108px;
+    max-height: 30vh;
+    overflow-y: auto;
+    backdrop-filter: blur(4px);
+  }
+  .card::before {
+    content: ""; position: absolute; width: 7px; height: 7px;
+    border: 1px solid var(--champagne);
+    transform: rotate(45deg);
+    background: var(--midnight);
+    top: -4px; left: calc(50% - 4px);
+  }
+  .card h2 {
+    font-family: 'Poiret One', cursive;
+    font-size: 20px;
+    letter-spacing: 1.5px;
+    color: var(--ivory);
+    font-weight: 400;
+  }
+  .card .role {
+    font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase;
+    color: var(--champagne-dim); margin: 3px 0 10px;
+  }
+  .marriage {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 5px 0;
+    border-top: 1px dotted rgba(109,106,128,0.4);
+    font-size: 13.5px;
+  }
+  .marriage:first-of-type { border-top: none; }
+  .marriage .to { color: var(--ivory); font-weight: 400; cursor: pointer; background: none; border: none; font-family: inherit; font-size: inherit; padding: 0; text-align: left; }
+  .marriage .to:hover { color: var(--champagne); }
+  .marriage .yrs { color: var(--slate); font-size: 11.5px; letter-spacing: 0.5px; white-space: nowrap; margin-left: 10px; }
+  .card .empty {
+    color: var(--slate); font-size: 13px; line-height: 1.6;
+    padding: 6px 0;
+  }
+  .card .empty b { color: var(--champagne); font-weight: 500; }
+
+  .chain {
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--slate);
+  }
+  .chain .path-step { color: var(--ivory); }
+  .chain .path-sep { color: var(--champagne); margin: 0 4px; }
+  .chain .verdict {
+    display: block; margin-top: 6px;
+    color: var(--champagne); letter-spacing: 1px; font-size: 11px; text-transform: uppercase;
+  }
+  .chain .none { color: var(--rose); }
+
+  .hint {
+    margin-top: auto;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    color: var(--slate);
+    line-height: 1.7;
+    border-top: 1px solid rgba(109,106,128,0.25);
+    padding-top: 12px;
+  }
+  .hint kbd {
+    font-family: inherit;
+    color: var(--champagne);
+    border: 1px solid rgba(216,178,110,0.4);
+    border-radius: 2px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+  .clear-btn {
+    margin-top: 10px;
+    background: none;
+    border: 1px solid rgba(216,178,110,0.4);
+    color: var(--champagne);
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+    align-self: flex-start;
+  }
+  .clear-btn:hover { background: var(--champagne); color: var(--midnight); }
+  .clear-btn:focus-visible { outline: 2px solid var(--ivory); outline-offset: 2px; }
+
+  .link { stroke: var(--champagne-dim); stroke-opacity: 0.45; }
+  .link.modern { stroke: var(--rose-dim); }
+  .link.partner { stroke-dasharray: 4 4; stroke-opacity: 0.4; }
+  .link.dim { stroke-opacity: 0.06; }
+  .link.lit {
+    stroke: var(--champagne);
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(216,178,110,0.8));
+  }
+  .node circle {
+    fill: var(--midnight-2);
+    stroke: var(--champagne-dim);
+    stroke-width: 1.2;
+    cursor: pointer;
+    transition: stroke 0.2s;
+  }
+  .node.modern circle { stroke: var(--rose-dim); }
+  .node circle:hover { stroke: var(--ivory); }
+  .node.selected circle { stroke: var(--ivory); stroke-width: 2; }
+  .node.lit circle {
+    stroke: var(--champagne); stroke-width: 2;
+    filter: drop-shadow(0 0 6px rgba(216,178,110,0.9));
+  }
+  .node.endpoint circle { fill: var(--champagne); stroke: var(--ivory); }
+  .node.dim { opacity: 0.14; }
+  .node text {
+    font-family: 'Jost', sans-serif;
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.7px;
+    fill: var(--ivory);
+    text-anchor: middle;
+    pointer-events: none;
+    paint-order: stroke;
+    stroke: var(--midnight);
+    stroke-width: 3px;
+  }
+  .node.dim text { opacity: 0; }
+
+  @media (max-width: 640px) {
+    .panel { width: 100%; bottom: auto; max-height: 52%; overflow-y: auto;
+      background: linear-gradient(180deg, rgba(18,16,28,0.96) 80%, rgba(18,16,28,0)); }
+    h1 { font-size: 24px; }
+    .hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .link.lit, .node.lit circle { filter: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg id="graph"></svg>
+
+<aside class="panel">
+  <h1>StarCrossed</h1>
+  <div class="brand-sub">Hollywood Relationship Map</div>
+  <div class="deco-rule"><span>◆ 1939 — TODAY ◆</span></div>
+  <p class="subtitle"><b>Solid lines</b> are documented marriages. <b>Dashed lines</b> are publicly confirmed engagements &amp; long-term partnerships. Enter two stars to trace the chain between them.</p>
+  <div class="legend">
+    <span class="g"><i></i>Golden age</span>
+    <span class="m"><i></i>Modern era</span>
+    <span><i class="line"></i>Marriage</span>
+    <span><i class="line dash"></i>Engaged / partners</span>
+  </div>
+
+  <div class="search" id="searchBox">
+    <div class="search-row">
+      <span class="tag">From</span>
+      <input id="searchA" type="text" placeholder="First star…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="search-row">
+      <span class="tag">To</span>
+      <input id="searchB" type="text" placeholder="Second star…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="results" id="results" hidden></div>
+  </div>
+
+  <div class="card" id="card" hidden></div>
+
+  <div class="chain" id="chain"></div>
+  <button class="clear-btn" id="clear" hidden>Clear selection</button>
+
+  <p class="hint">Drag stars to rearrange · scroll to zoom · <kbd>Esc</kbd> clears the selection. Larger stars have more connections.</p>
+</aside>
+
+<script>
+/* ── Data ──────────────────────────────────────────────────────
+   era:  "g" golden age · "m" modern
+   kind: "m" documented marriage · "p" publicly confirmed
+         engagement or long-term partnership                     */
+const people = [
+  /* Golden age */
+  ["taylor",    "Elizabeth Taylor",  "Actress",                 "g"],
+  ["wilding",   "Michael Wilding",   "Actor",                   "g"],
+  ["todd",      "Mike Todd",         "Producer",                "g"],
+  ["fisher",    "Eddie Fisher",      "Singer",                  "g"],
+  ["burton",    "Richard Burton",    "Actor",                   "g"],
+  ["warner",    "John Warner",       "U.S. Senator",            "g"],
+  ["reynolds",  "Debbie Reynolds",   "Actress",                 "g"],
+  ["stevens",   "Connie Stevens",    "Actress",                 "g"],
+  ["sinatra",   "Frank Sinatra",     "Singer",                  "g"],
+  ["gardner",   "Ava Gardner",       "Actress",                 "g"],
+  ["farrow",    "Mia Farrow",        "Actress",                 "g"],
+  ["marx",      "Barbara Marx",      "Showgirl & philanthropist","g"],
+  ["zeppo",     "Zeppo Marx",        "Comedian",                "g"],
+  ["rooney",    "Mickey Rooney",     "Actor",                   "g"],
+  ["shaw",      "Artie Shaw",        "Bandleader",              "g"],
+  ["turner",    "Lana Turner",       "Actress",                 "g"],
+  ["barker",    "Lex Barker",        "Actor",                   "g"],
+  ["keyes",     "Evelyn Keyes",      "Actress",                 "g"],
+  ["huston",    "John Huston",       "Director",                "g"],
+  ["previn",    "André Previn",      "Composer",                "g"],
+  ["monroe",    "Marilyn Monroe",    "Actress",                 "g"],
+  ["dimaggio",  "Joe DiMaggio",      "Baseball legend",         "g"],
+  ["miller",    "Arthur Miller",     "Playwright",              "g"],
+  ["bogart",    "Humphrey Bogart",   "Actor",                   "g"],
+  ["bacall",    "Lauren Bacall",     "Actress",                 "g"],
+  ["robards",   "Jason Robards",     "Actor",                   "g"],
+  ["wood",      "Natalie Wood",      "Actress",                 "g"],
+  ["wagner",    "Robert Wagner",     "Actor",                   "g"],
+  ["allen",     "Woody Allen",       "Filmmaker",               "g"],
+  ["keaton",    "Diane Keaton",      "Actress",                 "g"],
+  ["beatty",    "Warren Beatty",     "Actor & director",        "g"],
+  ["elvis",     "Elvis Presley",     "The King",                "g"],
+  ["priscilla", "Priscilla Presley", "Actress",                 "g"],
+  /* Laurel Canyon corridor */
+  ["carly",     "Carly Simon",       "Singer-songwriter",       "g"],
+  ["jtaylor",   "James Taylor",      "Singer-songwriter",       "g"],
+  ["joni",      "Joni Mitchell",     "Folk legend",             "g"],
+  ["nash",      "Graham Nash",       "CSNY singer",             "g"],
+  ["browne",    "Jackson Browne",    "Singer-songwriter",       "g"],
+  ["cher",      "Cher",              "Goddess of Pop",          "g"],
+  ["sonny",     "Sonny Bono",        "Singer & congressman",    "g"],
+  ["gallman",   "Gregg Allman",      "Allman Brothers frontman","g"],
+  /* Modern era */
+  ["hannah",    "Daryl Hannah",      "Actress",                 "m"],
+  ["kilmer",    "Val Kilmer",        "Actor",                   "m"],
+  ["whalley",   "Joanne Whalley",    "Actress",                 "m"],
+  ["nyoung",    "Neil Young",        "Rock legend",             "m"],
+  ["jfkjr",     "John F. Kennedy Jr.","Publisher & scion",      "m"],
+  ["bessette",  "Carolyn Bessette",  "Publicist",               "m"],
+  ["bening",    "Annette Bening",    "Actress",                 "m"],
+  ["madonna",   "Madonna",           "Queen of Pop",            "m"],
+  ["penn",      "Sean Penn",         "Actor",                   "m"],
+  ["wright",    "Robin Wright",      "Actress",                 "m"],
+  ["ritchie",   "Guy Ritchie",       "Director",                "m"],
+  ["jlo",       "Jennifer Lopez",    "Singer & actress",        "m"],
+  ["manthony",  "Marc Anthony",      "Singer",                  "m"],
+  ["torres",    "Dayanara Torres",   "Miss Universe 1993",      "m"],
+  ["ferreira",  "Nadia Ferreira",    "Model",                   "m"],
+  ["affleck",   "Ben Affleck",       "Actor",                   "m"],
+  ["garner",    "Jennifer Garner",   "Actress",                 "m"],
+  ["foley",     "Scott Foley",       "Actor",                   "m"],
+  ["paltrow",   "Gwyneth Paltrow",   "Actress & Goop founder",  "m"],
+  ["martin",    "Chris Martin",      "Coldplay frontman",       "m"],
+  ["falchuk",   "Brad Falchuk",      "TV producer",             "m"],
+  ["arod",      "Alex Rodriguez",    "Yankees legend",          "m"],
+  ["diaz",      "Cameron Diaz",      "Actress",                 "m"],
+  ["madden",    "Benji Madden",      "Good Charlotte guitarist","m"],
+  ["leto",      "Jared Leto",        "Actor & musician",        "m"],
+  ["pitt",      "Brad Pitt",         "Actor",                   "m"],
+  ["aniston",   "Jennifer Aniston",  "Actress",                 "m"],
+  ["theroux",   "Justin Theroux",    "Actor",                   "m"],
+  ["donovan",   "Tate Donovan",      "Actor",                   "m"],
+  ["bullock",   "Sandra Bullock",    "Actress",                 "m"],
+  ["jesse",     "Jesse James",       "TV host",                 "m"],
+  ["mcconaughey","Matthew McConaughey","Actor",                 "m"],
+  ["alves",     "Camila Alves",      "Model",                   "m"],
+  ["jolie",     "Angelina Jolie",    "Actress",                 "m"],
+  ["jlmiller",  "Jonny Lee Miller",  "Actor",                   "m"],
+  ["thornton",  "Billy Bob Thornton","Actor",                   "m"],
+  ["cruise",    "Tom Cruise",        "Actor",                   "m"],
+  ["rogers",    "Mimi Rogers",       "Actress",                 "m"],
+  ["kidman",    "Nicole Kidman",     "Actress",                 "m"],
+  ["holmes",    "Katie Holmes",      "Actress",                 "m"],
+  ["urban",     "Keith Urban",       "Country singer",          "m"],
+  ["cruz",      "Penélope Cruz",     "Actress",                 "m"],
+  ["bardem",    "Javier Bardem",     "Actor",                   "m"],
+  ["kutcher",   "Ashton Kutcher",    "Actor",                   "m"],
+  ["kunis",     "Mila Kunis",        "Actress",                 "m"],
+  ["dmoore",    "Demi Moore",        "Actress",                 "m"],
+  ["willis",    "Bruce Willis",      "Actor",                   "m"],
+  ["heming",    "Emma Heming",       "Model",                   "m"],
+  ["estevez",   "Emilio Estevez",    "Actor",                   "m"],
+  ["abdul",     "Paula Abdul",       "Singer & choreographer",  "m"],
+  ["scarjo",    "Scarlett Johansson","Actress",                 "m"],
+  ["ryan",      "Ryan Reynolds",     "Actor",                   "m"],
+  ["lively",    "Blake Lively",      "Actress",                 "m"],
+  ["jost",      "Colin Jost",        "Comedian",                "m"],
+  ["alanis",    "Alanis Morissette", "Singer-songwriter",       "m"],
+  ["pamela",    "Pamela Anderson",   "Actress & model",         "m"],
+  ["tommylee",  "Tommy Lee",         "Mötley Crüe drummer",     "m"],
+  ["locklear",  "Heather Locklear",  "Actress",                 "m"],
+  ["sambora",   "Richie Sambora",    "Bon Jovi guitarist",      "m"],
+  ["furlan",    "Brittany Furlan",   "Comedian",                "m"],
+  ["kidrock",   "Kid Rock",          "Musician",                "m"],
+  ["salomon",   "Rick Salomon",      "Poker player",            "m"],
+  ["doherty",   "Shannen Doherty",   "Actress",                 "m"],
+  ["kim",       "Kim Kardashian",    "Media mogul",             "m"],
+  ["humphries", "Kris Humphries",    "NBA forward",             "m"],
+  ["kanye",     "Kanye West",        "Rapper",                  "m"],
+  ["krisj",     "Kris Jenner",       "Momager",                 "m"],
+  ["rkardashian","Robert Kardashian","Attorney",                "m"],
+  ["caitlyn",   "Caitlyn Jenner",    "Olympian",                "m"],
+  ["lthompson", "Linda Thompson",    "Songwriter",              "m"],
+  ["foster",    "David Foster",      "Music producer",          "m"],
+  ["hadid",     "Yolanda Hadid",     "Model",                   "m"],
+  ["mcphee",    "Katharine McPhee",  "Singer",                  "m"],
+  ["davidson",  "Pete Davidson",     "Comedian",                "m"],
+  ["grande",    "Ariana Grande",     "Pop star",                "m"],
+  ["beckinsale","Kate Beckinsale",   "Actress",                 "m"],
+  ["wiseman",   "Len Wiseman",       "Director",                "m"],
+  ["sheen",     "Michael Sheen",     "Actor",                   "m"],
+  ["silverman", "Sarah Silverman",   "Comedian",                "m"],
+  ["rodman",    "Dennis Rodman",     "NBA legend",              "m"],
+  ["electra",   "Carmen Electra",    "Actress & model",         "m"],
+  ["navarro",   "Dave Navarro",      "Guitarist",               "m"],
+  ["britney",   "Britney Spears",    "Pop star",                "m"],
+  ["federline", "Kevin Federline",   "Dancer",                  "m"],
+  ["asghari",   "Sam Asghari",       "Actor & trainer",         "m"],
+  ["timberlake","Justin Timberlake", "Singer",                  "m"],
+  ["biel",      "Jessica Biel",      "Actress",                 "m"],
+  ["cannon",    "Nick Cannon",       "Entertainer",             "m"],
+  ["mariah",    "Mariah Carey",      "Songbird Supreme",        "m"],
+  ["mottola",   "Tommy Mottola",     "Music executive",         "m"],
+  ["luismiguel","Luis Miguel",       "El Sol de México",        "m"],
+  ["jeter",     "Derek Jeter",       "Yankees captain",         "m"],
+  ["hannahd",   "Hannah Jeter",      "Model",                   "m"],
+  ["minka",     "Minka Kelly",       "Actress",                 "m"],
+  ["culkin",    "Macaulay Culkin",   "Actor",                   "m"],
+  ["miner",     "Rachel Miner",      "Actress",                 "m"],
+  ["song",      "Brenda Song",       "Actress",                 "m"],
+  ["antonoff",  "Jack Antonoff",     "Producer & Bleachers frontman","m"],
+  ["dunham",    "Lena Dunham",       "Writer & director",       "m"],
+  ["qualley",   "Margaret Qualley",  "Actress",                 "m"],
+  ["evans",     "Chris Evans",       "Actor",                   "m"],
+  ["trace",     "Trace Cyrus",       "Metro Station singer",    "m"],
+  ["lovato",    "Demi Lovato",       "Pop star",                "m"],
+  ["wilmer",    "Wilmer Valderrama", "Actor",                   "m"],
+  ["joejonas",  "Joe Jonas",         "Jonas Brothers singer",   "m"],
+  ["sophieturner","Sophie Turner",   "Actress",                 "m"],
+  ["swift",     "Taylor Swift",      "Pop titan",               "m"],
+  ["kelce",     "Travis Kelce",      "Chiefs tight end",        "m"],
+  ["gigi",      "Gigi Hadid",        "Supermodel",              "m"],
+  ["zayn",      "Zayn Malik",        "Singer",                  "m"],
+  ["cooper",    "Bradley Cooper",    "Actor & director",        "m"],
+  ["esposito",  "Jennifer Esposito", "Actress",                 "m"],
+  ["shayk",     "Irina Shayk",       "Supermodel",              "m"],
+  ["nicholson",  "Jack Nicholson",    "Actor",                   "g"],
+  ["anjelica",   "Anjelica Huston",   "Actress",                 "g"],
+  ["mphillips",  "Michelle Phillips", "The Mamas & the Papas",   "g"],
+  ["jphillips",  "John Phillips",     "The Mamas & the Papas",   "g"],
+  ["hopper",     "Dennis Hopper",     "Actor & director",        "g"],
+  ["boosler",    "Elayne Boosler",    "Comedian",                "g"],
+  ["kaufman",    "Andy Kaufman",      "Comedian & performance artist","g"],
+  ["rwilliams",  "Robin Williams",    "Comedian",                "g"],
+  ["kimmel",     "Jimmy Kimmel",      "Late-night host",         "m"],
+  ["coulier",    "Dave Coulier",      "Comedian",                "m"],
+  ["spade",      "David Spade",       "Comedian",                "m"],
+  ["boyle",      "Lara Flynn Boyle",  "Actress",                 "m"],
+  ["seinfeld",   "Jerry Seinfeld",    "Comedian",                "m"],
+  ["sklar",      "Jessica Seinfeld",  "Cookbook author",         "m"],
+  ["leifer",     "Carol Leifer",      "Comedian",                "m"],
+  ["stiller",    "Ben Stiller",       "Comedian & director",     "m"],
+  ["ctaylor",    "Christine Taylor",  "Actress",                 "m"],
+  ["tripplehorn","Jeanne Tripplehorn","Actress",                 "m"],
+  ["garofalo",   "Janeane Garofalo",  "Comedian",                "m"],
+  ["ford",      "Harrison Ford",     "Actor",                   "g"],
+  ["carrie",    "Carrie Fisher",     "Actress & writer",        "g"],
+  ["mathison",  "Melissa Mathison",  "Screenwriter",            "m"],
+  ["flockhart", "Calista Flockhart", "Actress",                 "m"],
+  ["psimon",    "Paul Simon",        "Singer-songwriter",       "g"],
+  ["duvall",    "Shelley Duvall",    "Actress",                 "g"],
+  ["brickell",  "Edie Brickell",     "Singer-songwriter",       "m"],
+  ["aykroyd",   "Dan Aykroyd",       "Comedian",                "g"],
+  ["dixon",     "Donna Dixon",       "Actress",                 "m"],
+  ["nph",       "Neil Patrick Harris","Actor",                  "m"],
+  ["burtka",    "David Burtka",      "Actor & chef",            "m"],
+  ["ellen",     "Ellen DeGeneres",   "Comedian & host",         "m"],
+  ["heche",     "Anne Heche",        "Actress",                 "m"],
+  ["portia",    "Portia de Rossi",   "Actress",                 "m"],
+  ["hedison",   "Alexandra Hedison", "Photographer & director", "m"],
+  ["jodiefoster","Jodie Foster",     "Actress & director",      "m"],
+  ["tupper",    "James Tupper",      "Actor",                   "m"],
+  ["smartin",   "Steve Martin",      "Comedian",                "g"],
+  ["bpeters",   "Bernadette Peters", "Broadway legend",         "g"],
+  ["tennant",   "Victoria Tennant",  "Actress",                 "m"],
+  ["mdriver",   "Minnie Driver",     "Actress",                 "m"],
+  ["damon",     "Matt Damon",        "Actor",                   "m"],
+  ["winona",    "Winona Ryder",      "Actress",                 "m"],
+  ["depp",      "Johnny Depp",       "Actor",                   "m"],
+  ["moss",      "Kate Moss",         "Supermodel",              "m"],
+  ["paradis",   "Vanessa Paradis",   "Singer & actress",        "m"],
+  ["heard",     "Amber Heard",       "Actress",                 "m"],
+  ["jbrolin",   "Josh Brolin",       "Actor",                   "m"],
+  ["dianelane", "Diane Lane",        "Actress",                 "m"],
+  ["lambert",   "Christopher Lambert","Actor",                  "m"],
+  ["jbj",       "Jon Bon Jovi",      "Rock frontman",           "m"],
+  ["bacon",     "Kevin Bacon",       "Actor",                   "m"],
+  ["sedgwick",  "Kyra Sedgwick",     "Actress",                 "m"],
+  ["pollan",    "Tracy Pollan",      "Actress",                 "m"],
+  ["mjfox",     "Michael J. Fox",    "Actor",                   "m"],
+  ["pirner",    "Dave Pirner",       "Soul Asylum frontman",    "m"],
+  ["hince",     "Jamie Hince",       "The Kills guitarist",     "m"],
+  ["doherty2",  "Pete Doherty",      "Libertines frontman",     "m"],
+  ["musk",      "Elon Musk",         "Billionaire",             "m"],
+  ["riley",     "Talulah Riley",     "Actress",                 "m"],
+  ["grimes",    "Grimes",            "Musician",                "m"],
+  ["kravitz",   "Lenny Kravitz",     "Rock star",               "m"],
+  ["bonet",     "Lisa Bonet",        "Actress",                 "m"],
+  ["arjona",    "Adria Arjona",      "Actress",                 "m"],
+  ["benchetrit","Samuel Benchetrit", "Director",                "m"],
+  ["dillon",    "Matt Dillon",       "Actor",                   "m"],
+  ["fenn",      "Sherilyn Fenn",     "Actress",                 "m"],
+  ["jgrey",     "Jennifer Grey",     "Actress",                 "m"],
+  ["gregg",     "Clark Gregg",       "Actor",                   "m"],
+  ["broderick", "Matthew Broderick", "Actor",                   "m"],
+  ["sjp",       "Sarah Jessica Parker","Actress",               "m"],
+  ["rdj",       "Robert Downey Jr.", "Actor",                   "m"],
+  ["hunt",      "Helen Hunt",        "Actress",                 "m"],
+  ["azaria",    "Hank Azaria",       "Actor",                   "m"],
+  ["mckeon",    "Nancy McKeon",      "Actress",                 "m"],
+  ["baio",      "Scott Baio",        "Actor",                   "m"],
+  ["mayer",     "John Mayer",        "Singer-songwriter",       "m"],
+  ["gyllenhaal","Jake Gyllenhaal",   "Actor",                   "m"],
+  ["styles",    "Harry Styles",      "Pop star",                "m"],
+  ["calvinharris","Calvin Harris",   "DJ & producer",           "m"],
+  ["hiddleston","Tom Hiddleston",    "Actor",                   "m"],
+  ["alwyn",     "Joe Alwyn",         "Actor",                   "m"],
+  ["katyperry", "Katy Perry",        "Pop star",                "m"],
+  ["brand",     "Russell Brand",     "Comedian",                "m"],
+  ["bloom",     "Orlando Bloom",     "Actor",                   "m"],
+  ["kerr",      "Miranda Kerr",      "Supermodel",              "m"],
+  ["spiegel",   "Evan Spiegel",      "Snap founder",            "m"],
+  ["jsimpson",  "Jessica Simpson",   "Singer",                  "m"],
+  ["lachey",    "Nick Lachey",       "98 Degrees singer",       "m"],
+  ["minnillo",  "Vanessa Lachey",    "TV host",                 "m"],
+  ["romo",      "Tony Romo",         "Cowboys quarterback",     "m"],
+  ["leo",       "Leonardo DiCaprio", "Actor",                   "m"],
+  ["gisele",    "Gisele Bündchen",   "Supermodel",              "m"],
+  ["bar",       "Bar Refaeli",       "Supermodel",              "m"],
+  ["morrone",   "Camila Morrone",    "Actress",                 "m"],
+  ["ceretti",   "Vittoria Ceretti",  "Supermodel",              "m"],
+  ["brady",     "Tom Brady",         "NFL legend",              "m"],
+  ["moynahan",  "Bridget Moynahan",  "Actress",                 "m"],
+  ["clooney",   "George Clooney",    "Actor",                   "m"],
+  ["amal",      "Amal Clooney",      "Human rights lawyer",     "m"],
+  ["balsam",    "Talia Balsam",      "Actress",                 "m"],
+  ["keibler",   "Stacy Keibler",     "Wrestler & model",        "m"],
+  ["canalis",   "Elisabetta Canalis","Model",                   "m"],
+  ["preston",   "Kelly Preston",     "Actress",                 "m"],
+  ["travolta",  "John Travolta",     "Actor",                   "m"],
+  ["csheen",    "Charlie Sheen",     "Actor",                   "m"],
+  ["drichards", "Denise Richards",   "Actress",                 "m"],
+  ["zellweger", "Renée Zellweger",   "Actress",                 "m"],
+  ["chesney",   "Kenny Chesney",     "Country star",            "m"],
+  ["carrey",    "Jim Carrey",        "Comedian",                "m"],
+  ["holly",     "Lauren Holly",      "Actress",                 "m"],
+  ["jmccarthy", "Jenny McCarthy",    "TV personality",          "m"],
+  ["wahlberg",  "Donnie Wahlberg",   "NKOTB singer",            "m"],
+  ["ronstadt",  "Linda Ronstadt",    "Rock & country legend",   "g"],
+  ["jbrown",    "Jerry Brown",       "Governor of California",  "g"],
+  ["glucas",    "George Lucas",      "Filmmaker",               "m"],
+  ["souther",   "J.D. Souther",      "Singer-songwriter",       "g"],
+  ["julia",     "Julia Roberts",     "Actress",                 "m"],
+  ["kiefer",    "Kiefer Sutherland", "Actor",                   "m"],
+  ["lovett",    "Lyle Lovett",       "Country singer",          "m"],
+  ["patric",    "Jason Patric",      "Actor",                   "m"],
+  ["mcdermott", "Dylan McDermott",   "Actor",                   "m"],
+  ["bratt",     "Benjamin Bratt",    "Actor",                   "m"],
+  ["neeson",    "Liam Neeson",       "Actor",                   "m"],
+  ["natasha",   "Natasha Richardson","Actress",                 "m"],
+  ["mirren",    "Helen Mirren",      "Actress",                 "g"],
+  ["hackford",  "Taylor Hackford",   "Director",                "m"],
+  ["mattperry", "Matthew Perry",     "Actor & comedian",        "m"],
+  ["caplan",    "Lizzy Caplan",      "Actress",                 "m"],
+  ["shields",   "Brooke Shields",    "Actress & model",         "m"],
+  ["agassi",    "Andre Agassi",      "Tennis legend",           "m"],
+  ["graf",      "Steffi Graf",       "Tennis legend",           "m"],
+  ["deancain",  "Dean Cain",         "Actor",                   "m"],
+  ["streisand", "Barbra Streisand",  "EGOT icon",               "g"],
+  ["gould",     "Elliott Gould",     "Actor",                   "g"],
+  ["jamesbrolin","James Brolin",     "Actor",                   "m"],
+  ["oneal",     "Ryan O'Neal",       "Actor",                   "g"],
+  ["fawcett",   "Farrah Fawcett",    "Actress",                 "g"],
+  ["majors",    "Lee Majors",        "Actor",                   "g"],
+  ["donjohnson","Don Johnson",       "Actor",                   "g"],
+  ["griffith",  "Melanie Griffith",  "Actress",                 "g"],
+  ["bauer",     "Steven Bauer",      "Actor",                   "m"],
+  ["banderas",  "Antonio Banderas",  "Actor",                   "m"],
+  ["miley",     "Miley Cyrus",       "Pop star",                "m"],
+  ["liamh",     "Liam Hemsworth",    "Actor",                   "m"],
+  ["nickjonas", "Nick Jonas",        "Jonas Brothers singer",   "m"],
+  ["priyanka",  "Priyanka Chopra",   "Actress",                 "m"],
+  ["selena",    "Selena Gomez",      "Pop star & actress",      "m"],
+  ["bieber",    "Justin Bieber",     "Pop star",                "m"],
+  ["hailey",    "Hailey Bieber",     "Model",                   "m"],
+  ["codysimpson","Cody Simpson",     "Singer & swimmer",        "m"],
+  ["weeknd",    "The Weeknd",        "R&B superstar",           "m"],
+  ["bella",     "Bella Hadid",       "Supermodel",              "m"],
+  ["bennyblanco","Benny Blanco",     "Producer",                "m"],
+  ["wilde",     "Olivia Wilde",      "Actress & director",      "m"],
+  ["sudeikis",  "Jason Sudeikis",    "Comedian",                "m"],
+  ["kendall",   "Kendall Jenner",    "Supermodel",              "m"],
+  ["booker",    "Devin Booker",      "NBA guard",               "m"],
+  ["jlewis",    "Juliette Lewis",    "Actress & rocker",        "m"],
+  ["givens",    "Robin Givens",      "Actress",                 "m"],
+  ["tyson",     "Mike Tyson",        "Boxing legend",           "m"],
+  ["gosling",   "Ryan Gosling",      "Actor",                   "m"],
+  ["mcadams",   "Rachel McAdams",    "Actress",                 "m"],
+  ["mendes",    "Eva Mendes",        "Actress",                 "m"],
+  ["simmons",   "Gene Simmons",      "KISS frontman",           "g"],
+  ["dianaross", "Diana Ross",        "Motown legend",           "g"],
+  ["geffen",    "David Geffen",      "Mogul",                   "g"],
+  ["vanilla",   "Vanilla Ice",       "Rapper",                  "m"],
+  ["tupac",     "Tupac Shakur",      "Rap legend",              "m"],
+  ["farrell",   "Colin Farrell",     "Actor",                   "m"],
+  ["annmargret","Ann-Margret",       "Actress & singer",        "g"],
+  ["cage",      "Nicolas Cage",      "Actor",                   "m"],
+  ["arquette",  "Patricia Arquette", "Actress",                 "m"],
+  ["tjane",     "Thomas Jane",       "Actor",                   "m"],
+  ["zang",      "Kristen Zang",      "Model",                   "m"],
+  ["lmp",       "Lisa Marie Presley","Singer",                  "m"],
+  ["mjackson",  "Michael Jackson",   "King of Pop",             "m"],
+  ["tatum",     "Tatum O'Neal",      "Actress",                 "m"],
+  ["mcenroe",   "John McEnroe",      "Tennis legend",           "m"],
+  ["halle",     "Halle Berry",       "Actress",                 "m"],
+  ["justice",   "David Justice",     "MLB slugger",             "m"],
+  ["benet",     "Eric Benét",        "R&B singer",              "m"],
+  ["martinez",  "Olivier Martinez",  "Actor",                   "m"],
+  ["aubry",     "Gabriel Aubry",     "Model",                   "m"],
+  ["vanhunt",   "Van Hunt",          "Musician",                "m"],
+  ["testolini", "Manuela Testolini", "Philanthropist",          "m"],
+  ["prince",    "Prince",            "Purple One",              "m"],
+  ["mayte",     "Mayte Garcia",      "Dancer",                  "m"],
+  ["sheilae",   "Sheila E.",         "Percussion legend",       "m"],
+  ["basinger",  "Kim Basinger",      "Actress",                 "m"],
+  ["alecbaldwin","Alec Baldwin",     "Actor",                   "m"],
+  ["goldie",    "Goldie Hawn",       "Actress",                 "g"],
+  ["kurt",      "Kurt Russell",      "Actor",                   "g"],
+  ["hubley",    "Season Hubley",     "Actress",                 "m"],
+  ["bhudson",   "Bill Hudson",       "Musician",                "g"],
+  ["cwilliams", "Cindy Williams",    "Actress",                 "m"],
+  ["will",      "Will Smith",        "Actor & rapper",          "m"],
+  ["jada",      "Jada Pinkett Smith","Actress",                 "m"],
+  ["alsina",    "August Alsina",     "R&B singer",              "m"],
+  ["beyonce",   "Beyoncé",           "Queen Bey",               "m"],
+  ["jayz",      "Jay-Z",             "Rap mogul",               "m"],
+  ["hanks",     "Tom Hanks",         "Actor",                   "m"],
+  ["rita",      "Rita Wilson",       "Actress & singer",        "m"],
+  ["denzel",    "Denzel Washington", "Actor",                   "m"],
+  ["pauletta",  "Pauletta Washington","Actress",                "m"],
+  ["pacino",    "Al Pacino",         "Actor",                   "g"],
+  ["keller",    "Marthe Keller",     "Actress",                 "g"],
+  ["dangelo",   "Beverly D'Angelo",  "Actress",                 "m"],
+  ["deniro",    "Robert De Niro",    "Actor",                   "g"],
+  ["abbott",    "Diahnne Abbott",    "Actress & singer",        "g"],
+  ["toukie",    "Toukie Smith",      "Model & actress",         "m"],
+  ["naomi",     "Naomi Campbell",    "Supermodel",              "m"],
+  ["clayton",   "Adam Clayton",      "U2 bassist",              "m"],
+  ["briatore",  "Flavio Briatore",   "F1 mogul",                "m"],
+  ["judd",      "Ashley Judd",       "Actress",                 "m"],
+  ["franchitti","Dario Franchitti",  "IndyCar champion",        "m"],
+  ["bolton",    "Michael Bolton",    "Singer",                  "m"],
+  ["sheridan",  "Nicollette Sheridan","Actress",                "m"],
+  ["hamlin",    "Harry Hamlin",      "Actor",                   "m"],
+  ["rinna",     "Lisa Rinna",        "Actress & TV personality","m"],
+  ["andress",   "Ursula Andress",    "Bond girl original",      "g"],
+  ["jderek",    "John Derek",        "Actor & director",        "g"],
+  ["levans",    "Linda Evans",       "Actress",                 "g"],
+  ["boderek",   "Bo Derek",          "Actress",                 "g"],
+  ["yanni",     "Yanni",             "Composer",                "m"],
+  ["corbett",   "John Corbett",      "Actor",                   "m"],
+  ["katehudson","Kate Hudson",       "Actress",                 "m"],
+  ["crobinson", "Chris Robinson",    "Black Crowes frontman",   "m"],
+  ["bellamy",   "Matt Bellamy",      "Muse frontman",           "m"],
+  ["fujikawa",  "Danny Fujikawa",    "Musician",                "m"],
+  ["owilson",   "Owen Wilson",       "Actor",                   "m"],
+  ["crow",      "Sheryl Crow",       "Singer-songwriter",       "m"],
+  ["armstrong", "Lance Armstrong",   "Cyclist",                 "m"],
+  ["clapton",   "Eric Clapton",      "Guitar legend",           "g"],
+  ["boyd",      "Pattie Boyd",       "Model & muse",            "g"],
+  ["gharrison", "George Harrison",   "Beatle",                  "g"],
+  ["bruni",     "Carla Bruni",       "Model & singer",          "m"],
+  ["jagger",    "Mick Jagger",       "Rolling Stone",           "g"],
+  ["sarkozy",   "Nicolas Sarkozy",   "President of France",     "m"],
+  ["bianca",    "Bianca Jagger",     "Activist & icon",         "g"],
+  ["jerryhall", "Jerry Hall",        "Supermodel",              "g"],
+  ["lwren",     "L'Wren Scott",      "Fashion designer",        "m"],
+  ["faithfull", "Marianne Faithfull","Singer",                  "g"],
+  ["murdoch",   "Rupert Murdoch",    "Media mogul",             "m"],
+  ["ferry",     "Bryan Ferry",       "Roxy Music frontman",     "g"],
+  ["sabatini",  "Gabriela Sabatini", "Tennis legend",           "m"],
+  ["maples",    "Marla Maples",      "Actress & TV personality","m"],
+  ["hatcher",   "Teri Hatcher",      "Actress",                 "m"],
+  ["trump",     "Donald Trump",      "Businessman & president", "m"],
+  ["ivana",     "Ivana Trump",       "Businesswoman",           "m"],
+  ["melania",   "Melania Trump",     "First Lady",              "m"],
+  ["rickymartin","Ricky Martin",     "Pop star",                "m"],
+  ["coolidge",  "Rita Coolidge",     "Singer",                  "g"],
+  ["stills",    "Stephen Stills",    "CSNY singer",             "g"],
+  ["judycollins","Judy Collins",     "Folk legend",             "g"],
+  ["kristofferson","Kris Kristofferson","Country legend",       "g"],
+  ["joplin",    "Janis Joplin",      "Rock legend",             "g"],
+  ["ghamilton", "George Hamilton",   "Actor",                   "g"],
+  ["alana",     "Alana Stewart",     "Actress & model",         "g"],
+  ["rodstewart","Rod Stewart",       "Rock legend",             "g"],
+  ["rachelhunter","Rachel Hunter",   "Supermodel",              "m"],
+  ["pennylancaster","Penny Lancaster","Model",                  "m"],
+  ["brittekland","Britt Ekland",     "Actress",                 "g"],
+  ["petersellers","Peter Sellers",   "Comedian",                "g"],
+  ["ashleyhamilton","Ashley Hamilton","Actor & musician",       "m"],
+  ["everhart",  "Angie Everhart",    "Model & actress",         "m"],
+  ["stallone",  "Sylvester Stallone","Actor",                   "m"],
+  ["nielsen",   "Brigitte Nielsen",  "Actress & model",         "m"],
+  ["flavin",    "Jennifer Flavin",   "Model",                   "m"],
+  ["joelmadden","Joel Madden",       "Good Charlotte singer",   "m"],
+  ["nrichie",   "Nicole Richie",     "TV personality",          "m"],
+  ["djam",      "DJ AM",             "DJ",                      "m"],
+  ["mandy",     "Mandy Moore",       "Singer & actress",        "m"],
+  ["ryanadams", "Ryan Adams",        "Singer-songwriter",       "m"],
+  ["braff",     "Zach Braff",        "Actor & director",        "m"],
+  ["pugh",      "Florence Pugh",     "Actress",                 "m"],
+  ["roddick",   "Andy Roddick",      "Tennis champion",         "m"],
+  ["decker",    "Brooklyn Decker",   "Model & actress",         "m"],
+  ["tgoldsmith","Taylor Goldsmith",  "Dawes frontman",          "m"],
+  ["hurley",    "Elizabeth Hurley",  "Actress & model",         "m"],
+  ["hughgrant", "Hugh Grant",        "Actor",                   "m"],
+  ["warne",     "Shane Warne",       "Cricket legend",          "m"],
+  ["jemima",    "Jemima Khan",       "Journalist & producer",   "m"],
+  ["imrankhan", "Imran Khan",        "Cricketer & PM of Pakistan","m"],
+  ["reese",     "Reese Witherspoon", "Actress & producer",      "m"],
+  ["phillippe", "Ryan Phillippe",    "Actor",                   "m"],
+  ["cornish",   "Abbie Cornish",     "Actress",                 "m"],
+  ["dunst",     "Kirsten Dunst",     "Actress",                 "m"],
+  ["plemons",   "Jesse Plemons",     "Actor",                   "m"],
+  ["hedlund",   "Garrett Hedlund",   "Actor",                   "m"],
+  ["lennon",    "John Lennon",       "Beatle",                  "g"],
+  ["cynthialennon","Cynthia Lennon", "Author",                  "g"],
+  ["yoko",      "Yoko Ono",          "Artist",                  "g"],
+  ["maypang",   "May Pang",          "Music executive",         "g"],
+  ["paulmc",    "Paul McCartney",    "Beatle",                  "g"],
+  ["asher",     "Jane Asher",        "Actress",                 "g"],
+  ["lindamc",   "Linda McCartney",   "Photographer & musician", "g"],
+  ["mills",     "Heather Mills",     "Activist & model",        "m"],
+  ["ringo",     "Ringo Starr",       "Beatle",                  "g"],
+  ["maureen",   "Maureen Starkey",   "Sixties icon",            "g"],
+  ["bbach",     "Barbara Bach",      "Bond girl",               "m"],
+  ["streep",    "Meryl Streep",      "Actress",                 "g"],
+  ["cazale",    "John Cazale",       "Actor",                   "g"],
+  ["gummer",    "Don Gummer",        "Sculptor",                "m"],
+  ["oprah",     "Oprah Winfrey",     "Media titan",             "m"],
+  ["stedman",   "Stedman Graham",    "Author & educator",       "m"],
+  ["turlington","Christy Turlington","Supermodel",              "m"],
+  ["eburns",    "Edward Burns",      "Actor & filmmaker",       "m"],
+  ["hgraham",   "Heather Graham",    "Actress",                 "m"],
+  ["ledger",    "Heath Ledger",      "Actor",                   "m"],
+  ["watts",     "Naomi Watts",       "Actress",                 "m"],
+  ["schreiber", "Liev Schreiber",    "Actor",                   "m"],
+  ["crudup",    "Billy Crudup",      "Actor",                   "m"],
+  ["mlparker",  "Mary-Louise Parker","Actress",                 "m"],
+  ["danes",     "Claire Danes",      "Actress",                 "m"],
+  ["dancy",     "Hugh Dancy",        "Actor",                   "m"],
+  ["mwilliams", "Michelle Williams", "Actress",                 "m"],
+  ["segel",     "Jason Segel",       "Actor & comedian",        "m"],
+  ["kail",      "Thomas Kail",       "Director",                "m"],
+  ["jonze",     "Spike Jonze",       "Director",                "m"],
+  ["sofia",     "Sofia Coppola",     "Director",                "m"],
+  ["tmars",     "Thomas Mars",       "Phoenix frontman",        "m"],
+  ["tarantino", "Quentin Tarantino", "Director",                "m"],
+  ["sorvino",   "Mira Sorvino",      "Actress",                 "m"],
+  ["peet",      "Amanda Peet",       "Actress",                 "m"],
+  ["rayj",      "Ray J",             "Singer & TV personality", "m"],
+  ["whitney",   "Whitney Houston",   "The Voice",               "m"],
+  ["bobbybrown","Bobby Brown",       "New Edition singer",      "m"],
+  ["emurphy",   "Eddie Murphy",      "Comedian",                "m"],
+  ["melb",      "Mel B",             "Spice Girl",              "m"],
+  ["tedmonds",  "Tracey Edmonds",    "Producer",                "m"],
+  ["babyface",  "Babyface",          "R&B legend",              "m"],
+  ["bowie",     "David Bowie",       "Starman",                 "g"],
+  ["angiebowie","Angie Bowie",       "Model & author",          "g"],
+  ["iman",      "Iman",              "Supermodel",              "m"],
+  ["lear",      "Amanda Lear",       "Singer & muse",           "g"],
+  ["sarandon",  "Susan Sarandon",    "Actress",                 "g"],
+  ["trobbins",  "Tim Robbins",       "Actor & director",        "m"],
+  ["csarandon", "Chris Sarandon",    "Actor",                   "g"],
+  ["malle",     "Louis Malle",       "Director",                "g"],
+  ["bergen",    "Candice Bergen",    "Actress",                 "g"],
+  ["rihanna",   "Rihanna",           "Pop icon & mogul",        "m"],
+  ["chrisbrown","Chris Brown",       "R&B singer",              "m"],
+  ["asaprocky", "A$AP Rocky",        "Rapper",                  "m"],
+  ["drake",     "Drake",             "Rapper",                  "m"],
+  ["serena",    "Serena Williams",   "Tennis GOAT",             "m"],
+  ["ohanian",   "Alexis Ohanian",    "Reddit founder",          "m"],
+  ["common",    "Common",            "Rapper & actor",          "m"],
+  ["keanu",     "Keanu Reeves",      "Actor",                   "m"],
+  ["agrant",    "Alexandra Grant",   "Artist",                  "m"],
+  ["jlaw",      "Jennifer Lawrence", "Actress",                 "m"],
+  ["hoult",     "Nicholas Hoult",    "Actor",                   "m"],
+  ["aronofsky", "Darren Aronofsky",  "Director",                "m"],
+  ["weisz",     "Rachel Weisz",      "Actress",                 "m"],
+  ["craig",     "Daniel Craig",      "Actor",                   "m"],
+  ["kaia",      "Kaia Gerber",       "Model",                   "m"],
+  ["abutler",   "Austin Butler",     "Actor",                   "m"],
+  ["hudgens",   "Vanessa Hudgens",   "Actress & singer",        "m"],
+  ["zacefron",  "Zac Efron",         "Actor",                   "m"],
+  ["coletucker","Cole Tucker",       "MLB infielder",           "m"],
+  ["dylan",     "Bob Dylan",         "Bard",                    "g"],
+  ["baez",      "Joan Baez",         "Folk legend",             "g"],
+  ["jobs",      "Steve Jobs",        "Apple founder",           "m"],
+  ["laurene",   "Laurene Powell Jobs","Philanthropist",         "m"],
+  ["mavis",     "Mavis Staples",     "Gospel & soul legend",    "g"],
+  ["elton",     "Elton John",        "Rocket Man",              "g"],
+  ["furnish",   "David Furnish",     "Filmmaker",               "m"],
+  ["jreid",     "John Reid",         "Music manager",           "g"],
+  ["freddie",   "Freddie Mercury",   "Queen frontman",          "g"],
+  ["maryaustin","Mary Austin",       "Love of Freddie's life",  "g"],
+  ["jhutton",   "Jim Hutton",        "Freddie's partner",       "m"],
+  ["springsteen","Bruce Springsteen","The Boss",                "m"],
+  ["juliannep", "Julianne Phillips", "Actress & model",         "m"],
+  ["scialfa",   "Patti Scialfa",     "E Street Band singer",    "m"],
+  ["newman",    "Paul Newman",       "Actor & legend",          "g"],
+  ["woodward",  "Joanne Woodward",   "Actress",                 "g"],
+  ["gwen",      "Gwen Stefani",      "Pop & ska icon",          "m"],
+  ["rossdale",  "Gavin Rossdale",    "Bush frontman",           "m"],
+  ["kanal",     "Tony Kanal",        "No Doubt bassist",        "m"],
+  ["shelton",   "Blake Shelton",     "Country star",            "m"],
+  ["mlambert",  "Miranda Lambert",   "Country star",            "m"],
+  ["shakira",   "Shakira",           "Global superstar",        "m"],
+  ["pique",     "Gerard Piqué",      "Football champion",       "m"],
+  ["eastwood",  "Clint Eastwood",    "Actor & director",        "g"],
+  ["slocke",    "Sondra Locke",      "Actress & director",      "g"],
+  ["ffisher",   "Frances Fisher",    "Actress",                 "m"],
+  ["dinaruiz",  "Dina Eastwood",     "TV anchor",               "m"],
+  ["megryan",   "Meg Ryan",          "Rom-com queen",           "m"],
+  ["dquaid",    "Dennis Quaid",      "Actor",                   "m"],
+  ["rcrowe",    "Russell Crowe",     "Actor",                   "m"],
+  ["mellencamp","John Mellencamp",   "Heartland rocker",        "m"],
+  ["dspencer",  "Danielle Spencer",  "Singer & actress",        "m"],
+  ["dolly",     "Dolly Parton",      "Country legend",          "g"],
+  ["grant",     "Cary Grant",        "Leading man of leading men","g"],
+  ["cherrill",  "Virginia Cherrill", "Actress",                 "g"],
+  ["hutton2",   "Barbara Hutton",    "Woolworth heiress",       "g"],
+  ["bdrake",    "Betsy Drake",       "Actress & writer",        "g"],
+  ["dcannon",   "Dyan Cannon",       "Actress",                 "g"],
+  ["loren",     "Sophia Loren",      "Screen legend",           "g"],
+  ["ponti",     "Carlo Ponti",       "Producer",                "g"],
+  ["rubirosa",  "Porfirio Rubirosa", "Playboy & diplomat",      "g"],
+  ["zsazsa",    "Zsa Zsa Gabor",     "Actress & icon",          "g"],
+  ["sanders",   "George Sanders",    "Actor",                   "g"],
+  ["voncramm",  "Gottfried von Cramm","Tennis baron",           "g"],
+  ["darrieux",  "Danielle Darrieux", "French screen legend",    "g"],
+  ["dorisduke", "Doris Duke",        "Tobacco heiress",         "g"],
+  ["swayze",    "Patrick Swayze",    "Actor & dancer",          "m"],
+  ["niemi",     "Lisa Niemi",        "Dancer & actress",        "m"],
+  ["channing",  "Channing Tatum",    "Actor",                   "m"],
+  ["jennadewan","Jenna Dewan",       "Actress & dancer",        "m"],
+  ["jessiej",   "Jessie J",          "Singer",                  "m"],
+  ["zoe",       "Zoë Kravitz",       "Actress",                 "m"],
+  ["glusman",   "Karl Glusman",      "Actor",                   "m"],
+  ["badgley",   "Penn Badgley",      "Actor",                   "m"],
+  ["kazee",     "Steve Kazee",       "Tony-winning actor",      "m"],
+  ["suki",      "Suki Waterhouse",   "Model & singer",          "m"],
+  ["pattinson", "Robert Pattinson",  "Actor",                   "m"],
+  ["kstewart",  "Kristen Stewart",   "Actress",                 "m"],
+  ["zoesaldana","Zoe Saldaña",       "Actress",                 "m"],
+  ["perego",    "Marco Perego",      "Artist & director",       "m"],
+  ["huma",      "Huma Abedin",       "Political strategist",    "m"],
+  ["weiner",    "Anthony Weiner",    "Former congressman",      "m"],
+  ["alexsoros", "Alex Soros",        "Philanthropist",          "m"],
+  ["judy",      "Judy Garland",      "Legend of legends",       "g"],
+  ["drose",     "David Rose",        "Composer",                "g"],
+  ["minnelli",  "Vincente Minnelli", "Director",                "g"],
+  ["luft",      "Sidney Luft",       "Producer",                "g"],
+  ["martharaye","Martha Raye",       "Comedienne",              "g"],
+  ["tyronepower","Tyrone Power",     "Matinee idol",            "g"],
+  ["lindachristian","Linda Christian","Actress",                "g"],
+  ["lamas",     "Fernando Lamas",    "Actor",                   "g"],
+  ["dahl",      "Arlene Dahl",       "Actress",                 "g"],
+  ["estherwilliams","Esther Williams","Swimming star",          "g"],
+  ["hughes",    "Howard Hughes",     "Aviator & mogul",         "g"],
+  ["hepburn",   "Katharine Hepburn", "Screen legend",           "g"],
+  ["tracy",     "Spencer Tracy",     "Actor",                   "g"],
+  ["gingerrogers","Ginger Rogers",   "Dancer & actress",        "g"],
+  ["lewayres",  "Lew Ayres",         "Actor",                   "g"],
+  ["jeanpeters","Jean Peters",       "Actress",                 "g"],
+  ["gable",     "Clark Gable",       "The King of Hollywood",   "g"],
+  ["lombard",   "Carole Lombard",    "Screwball queen",         "g"],
+  ["ashley",    "Sylvia Ashley",     "Model & socialite",       "g"],
+  ["joancrawford","Joan Crawford",   "Screen legend",           "g"],
+  ["fairbanksjr","Douglas Fairbanks Jr.","Actor",               "g"],
+  ["tone",      "Franchot Tone",     "Actor",                   "g"],
+  ["dietrich",  "Marlene Dietrich",  "Screen icon",             "g"],
+  ["gabin",     "Jean Gabin",        "French screen legend",    "g"],
+  ["wpowell",   "William Powell",    "Actor",                   "g"],
+  ["harlow",    "Jean Harlow",       "Blonde bombshell",        "g"],
+  ["fairbankssr","Douglas Fairbanks Sr.","Swashbuckler king",   "g"],
+  ["pickford",  "Mary Pickford",     "America's sweetheart",    "g"],
+  ["buddyrogers","Buddy Rogers",     "Actor & bandleader",      "g"],
+  ["hayworth",  "Rita Hayworth",     "Love goddess",            "g"],
+  ["welles",    "Orson Welles",      "Director & actor",        "g"],
+  ["alykhan",   "Prince Aly Khan",   "Prince & diplomat",       "g"],
+  ["haymes",    "Dick Haymes",       "Crooner",                 "g"],
+  ["victormature","Victor Mature",   "Actor",                   "g"],
+  ["glennford", "Glenn Ford",        "Actor",                   "g"],
+  ["eleanorpowell","Eleanor Powell", "Dance queen",             "g"],
+  ["delrio",    "Dolores del Río",   "Screen legend",           "g"],
+  ["tierney",   "Gene Tierney",      "Actress",                 "g"],
+  ["cassini",   "Oleg Cassini",      "Fashion designer",        "g"],
+  ["gracekelly","Grace Kelly",       "Actress & princess",      "g"],
+  ["rainier",   "Prince Rainier III","Prince of Monaco",        "g"],
+  ["jfk",       "John F. Kennedy",   "35th President",          "g"],
+  ["jackie",    "Jackie Kennedy",    "First Lady & icon",       "g"],
+  ["hedy",      "Hedy Lamarr",       "Actress & inventor",      "g"],
+  ["markey",    "Gene Markey",       "Screenwriter & producer", "g"],
+  ["loy",       "Myrna Loy",         "Queen of Hollywood",      "g"],
+  ["jbennett",  "Joan Bennett",      "Actress",                 "g"],
+  ["wanger",    "Walter Wanger",     "Producer",                "g"],
+  ["loder",     "John Loder",        "Actor",                   "g"],
+  ["drew",      "Drew Barrymore",    "Actress & host",          "m"],
+  ["tomgreen",  "Tom Green",         "Comedian",                "m"],
+  ["erlandson", "Eric Erlandson",    "Hole guitarist",          "m"],
+  ["moretti",   "Fabrizio Moretti",  "Strokes drummer",         "m"],
+  ["justinlong","Justin Long",       "Actor",                   "m"],
+  ["lukewilson","Luke Wilson",       "Actor",                   "m"],
+  ["bosworth",  "Kate Bosworth",     "Actress",                 "m"],
+  ["seyfried",  "Amanda Seyfried",   "Actress",                 "m"],
+  ["dcooper",   "Dominic Cooper",    "Actor",                   "m"],
+  ["sadoski",   "Thomas Sadoski",    "Actor",                   "m"],
+  ["wiig",      "Kristen Wiig",      "Comedian & actress",      "m"],
+  ["cox",       "Courteney Cox",     "Actress",                 "m"],
+  ["mkeaton",   "Michael Keaton",    "Actor",                   "m"],
+  ["darquette", "David Arquette",    "Actor",                   "m"],
+  ["mcdaid",    "Johnny McDaid",     "Snow Patrol musician",    "m"],
+  ["duritz",    "Adam Duritz",       "Counting Crows frontman", "m"],
+  ["lautner",   "Taylor Lautner",    "Actor",                   "m"],
+  ["lilycollins","Lily Collins",     "Actress",                 "m"],
+  ["cmcdowell", "Charlie McDowell",  "Director",                "m"],
+  ["jcbower",   "Jamie Campbell Bower","Actor & musician",      "m"],
+  ["blourd",    "Billie Lourd",      "Actress",                 "m"],
+  ["cpine",     "Chris Pine",        "Actor",                   "m"],
+  ["munn",      "Olivia Munn",       "Actress",                 "m"],
+  ["rodgers",   "Aaron Rodgers",     "NFL quarterback",         "m"],
+  ["mulaney",   "John Mulaney",      "Comedian",                "m"],
+  ["tendler",   "Anna Marie Tendler","Artist",                  "m"],
+  ["wallis",    "Annabelle Wallis",  "Actress",                 "m"],
+  ["jfoxx",     "Jamie Foxx",        "Actor & musician",        "m"],
+  ["stella",    "Stella Maxwell",    "Supermodel",              "m"],
+  ["kaitlynn",  "Kaitlynn Carter",   "TV personality",          "m"],
+  ["cara",      "Cara Delevingne",   "Model & actress",         "m"],
+  ["stvincent", "St. Vincent",       "Art-rock virtuoso",       "m"],
+  ["benson",    "Ashley Benson",     "Actress",                 "m"],
+  ["mrodriguez","Michelle Rodriguez","Actress",                 "m"],
+  ["geazy",     "G-Eazy",            "Rapper",                  "m"],
+  ["halsey",    "Halsey",            "Pop star",                "m"],
+  ["evanpeters","Evan Peters",       "Actor",                   "m"],
+  ["emmaroberts","Emma Roberts",     "Actress",                 "m"],
+  ["lohan",     "Lindsay Lohan",     "Actress",                 "m"],
+  ["sronson",   "Samantha Ronson",   "DJ & songwriter",         "m"],
+  ["georgemichael","George Michael", "Pop legend",              "m"],
+  ["lilyrose",  "Lily-Rose Depp",    "Actress",                 "m"],
+  ["shake070",  "070 Shake",         "Rapper & singer",         "m"],
+  ["chalamet",  "Timothée Chalamet", "Actor",                   "m"],
+  ["kylie",     "Kylie Jenner",      "Beauty mogul",            "m"],
+  ["travisscott","Travis Scott",     "Rapper",                  "m"],
+  ["lourdes",   "Lourdes Leon",      "Model & artist",          "m"],
+  ["eiza",      "Eiza González",     "Actress",                 "m"],
+  ["duhamel",   "Josh Duhamel",      "Actor",                   "m"],
+  ["fergie",    "Fergie",            "Pop star",                "m"],
+  ["momoa",     "Jason Momoa",       "Actor",                   "m"],
+  ["paulson",   "Sarah Paulson",     "Actress",                 "m"],
+  ["hollandtaylor","Holland Taylor", "Actress",                 "m"],
+  ["cherryjones","Cherry Jones",     "Stage legend",            "m"],
+  ["page",      "Elliot Page",       "Actor",                   "m"],
+  ["portner",   "Emma Portner",      "Dancer & choreographer",  "m"],
+  ["katemara",  "Kate Mara",         "Actress",                 "m"],
+  ["jamiebell", "Jamie Bell",        "Actor",                   "m"],
+  ["erwood",    "Evan Rachel Wood",  "Actress",                 "m"],
+  ["samsmith",  "Sam Smith",         "Singer",                  "m"],
+  ["bflynn",    "Brandon Flynn",     "Actor",                   "m"],
+  ["emmawatson","Emma Watson",       "Actress & activist",      "m"],
+  ["chord",     "Chord Overstreet",  "Actor & singer",          "m"],
+  ["krasinski", "John Krasinski",    "Actor & director",        "m"],
+  ["blunt",     "Emily Blunt",       "Actress",                 "m"],
+  ["rashida",   "Rashida Jones",     "Actress & writer",        "m"],
+  ["markronson","Mark Ronson",       "Producer & DJ",           "m"],
+  ["delabaume", "Joséphine de La Baume","Actress & singer",     "m"],
+  ["gracegummer","Grace Gummer",     "Actress",                 "m"],
+  ["ezra",      "Ezra Koenig",       "Vampire Weekend frontman","m"],
+  ["buble",     "Michael Bublé",     "Crooner",                 "m"],
+  ["lopilato",  "Luisana Lopilato",  "Actress",                 "m"],
+  ["favreau",   "Jon Favreau",       "Speechwriter & podcaster","m"],
+  ["tobey",     "Tobey Maguire",     "Actor",                   "m"],
+  ["jmeyer",    "Jennifer Meyer",    "Jewelry designer",        "m"],
+  ["anne",      "Anne Hathaway",     "Actress",                 "m"],
+  ["follieri",  "Raffaello Follieri","Businessman",             "m"],
+  ["tomholland","Tom Holland",       "Actor",                   "m"],
+  ["zendaya",   "Zendaya",           "Actress & icon",          "m"],
+  ["garfield",  "Andrew Garfield",   "Actor",                   "m"],
+  ["emmastone", "Emma Stone",        "Actress",                 "m"],
+  ["mccary",    "Dave McCary",       "Director",                "m"],
+  ["kieranculkin","Kieran Culkin",   "Actor",                   "m"],
+  ["ritaora",   "Rita Ora",          "Pop star",                "m"],
+  ["taika",     "Taika Waititi",     "Director",                "m"],
+  ["robk",      "Rob Kardashian",    "TV personality",          "m"],
+  ["thompson",  "Emma Thompson",     "Actress & writer",        "m"],
+  ["branagh",   "Kenneth Branagh",   "Actor & director",        "m"],
+  ["hbc",       "Helena Bonham Carter","Actress",               "m"],
+  ["timburton", "Tim Burton",        "Director",                "m"],
+  ["lmarie",    "Lisa Marie",        "Actress & model",         "m"],
+  ["bellucci",  "Monica Bellucci",   "Screen icon",             "m"],
+  ["cassel",    "Vincent Cassel",    "Actor",                   "m"],
+  ["wise",      "Greg Wise",         "Actor",                   "m"],
+  ["poehler",   "Amy Poehler",       "Comedian",                "m"],
+  ["arnett",    "Will Arnett",       "Actor & comedian",        "m"],
+  ["kroll",     "Nick Kroll",        "Comedian",                "m"],
+  ["pamiller",  "Penelope Ann Miller","Actress",                "m"],
+  ["gere",      "Richard Gere",      "Actor",                   "m"],
+  ["ccrawford", "Cindy Crawford",    "Supermodel",              "m"],
+  ["gerber",    "Rande Gerber",      "Nightlife mogul",         "m"],
+  ["lowell",    "Carey Lowell",      "Actress",                 "m"],
+  ["gdunne",    "Griffin Dunne",     "Actor & director",        "m"],
+  ["kudrow",    "Lisa Kudrow",       "Actress & comedian",      "m"],
+  ["conan",     "Conan O'Brien",     "Late-night legend",       "m"],
+  ["schwimmer", "David Schwimmer",   "Actor & director",        "m"],
+  ["buckman",   "Zoe Buckman",       "Artist",                  "m"],
+  ["imbruglia", "Natalie Imbruglia", "Singer & actress",        "m"],
+  ["djohns",    "Daniel Johns",      "Silverchair frontman",    "m"],
+  ["avital",    "Mili Avital",       "Actress",                 "m"],
+  ["dakotaj",   "Dakota Johnson",    "Actress",                 "m"],
+  ["jackman",   "Hugh Jackman",      "Actor & showman",         "m"],
+  ["furness",   "Deborra-Lee Furness","Actress",                "m"],
+  ["suttonfoster","Sutton Foster",   "Broadway legend",         "m"],
+  ["borle",     "Christian Borle",   "Broadway star",           "m"],
+  ["brosnan",   "Pierce Brosnan",    "Actor",                   "m"],
+  ["cassandraharris","Cassandra Harris","Actress",              "g"],
+  ["apatow",    "Judd Apatow",       "Comedy kingmaker",        "m"],
+  ["lesliemann","Leslie Mann",       "Actress",                 "m"],
+  ["heigl",     "Katherine Heigl",   "Actress",                 "m"],
+  ["joshkelley","Josh Kelley",       "Singer-songwriter",       "m"],
+  ["behr",      "Jason Behr",        "Actor",                   "m"],
+  ["rogen",     "Seth Rogen",        "Comedian & actor",        "m"],
+  ["laurenmiller","Lauren Miller Rogen","Filmmaker",            "m"],
+  ["bigsean",   "Big Sean",          "Rapper",                  "m"],
+  ["macmiller", "Mac Miller",        "Rapper",                  "m"],
+  ["ethanslater","Ethan Slater",     "Broadway actor",          "m"],
+  ["nayarivera","Naya Rivera",       "Actress & singer",        "m"],
+  ["ryandorsey","Ryan Dorsey",       "Actor",                   "m"],
+  ["jhene",     "Jhené Aiko",        "R&B singer",              "m"],
+  ["carrie2",   "Carrie Underwood",  "Country superstar",       "m"],
+  ["mikefisher","Mike Fisher",       "NHL center",              "m"],
+  ["chace",     "Chace Crawford",    "Actor",                   "m"],
+  ["vergara",   "Sofía Vergara",     "Actress",                 "m"],
+  ["manganiello","Joe Manganiello",  "Actor",                   "m"],
+  ["longoria",  "Eva Longoria",      "Actress & producer",      "m"],
+  ["tonyparker","Tony Parker",       "NBA champion",            "m"],
+  ["baston",    "José Bastón",       "Media executive",         "m"],
+  ["cuoco",     "Kaley Cuoco",       "Actress",                 "m"],
+  ["galecki",   "Johnny Galecki",    "Actor",                   "m"],
+  ["sweeting",  "Ryan Sweeting",     "Tennis pro",              "m"],
+  ["karlcook",  "Karl Cook",         "Equestrian",              "m"],
+  ["pelphrey",  "Tom Pelphrey",      "Actor",                   "m"],
+  ["smg",       "Sarah Michelle Gellar","Actress",              "m"],
+  ["freddieprinze","Freddie Prinze Jr.","Actor",                "m"],
+  ["jlh",       "Jennifer Love Hewitt","Actress",               "m"],
+  ["carsondaly","Carson Daly",       "TV host",                 "m"],
+  ["tarareid",  "Tara Reid",         "Actress",                 "m"],
+  ["jamiekennedy","Jamie Kennedy",   "Comedian",                "m"],
+  ["hallisay",  "Brian Hallisay",    "Actor",                   "m"],
+  ["stamos",    "John Stamos",       "Actor",                   "m"],
+  ["romijn",    "Rebecca Romijn",    "Model & actress",         "m"],
+  ["oconnell",  "Jerry O'Connell",   "Actor & host",            "m"],
+  ["zooey",     "Zooey Deschanel",   "Actress & singer",        "m"],
+  ["gibbard",   "Ben Gibbard",       "Death Cab frontman",      "m"],
+  ["jonathanscott","Jonathan Scott", "Property Brother",        "m"],
+  ["ripa",      "Kelly Ripa",        "Daytime icon",            "m"],
+  ["consuelos", "Mark Consuelos",    "Actor & host",            "m"],
+  ["kurtcobain","Kurt Cobain",       "Nirvana frontman",        "m"],
+  ["courtneylove","Courtney Love",   "Hole frontwoman",         "m"],
+  ["corgan",    "Billy Corgan",      "Smashing Pumpkins frontman","m"],
+  ["tobivail",  "Tobi Vail",         "Bikini Kill drummer",     "m"],
+  ["norton",    "Edward Norton",     "Actor",                   "m"],
+  ["salma",     "Salma Hayek",       "Actress",                 "m"],
+  ["pinault",   "François-Henri Pinault","Luxury magnate",      "m"],
+  ["hamm",      "Jon Hamm",          "Actor",                   "m"],
+  ["westfeldt", "Jennifer Westfeldt","Actress & writer",        "m"],
+  ["legend",    "John Legend",       "Singer & EGOT",           "m"],
+  ["teigen",    "Chrissy Teigen",    "Model & personality",     "m"],
+  ["connery",   "Sean Connery",      "The original Bond",       "g"],
+  ["cilento",   "Diane Cilento",     "Actress",                 "g"],
+  ["ashaffer",  "Anthony Shaffer",   "Playwright",              "g"],
+  ["day",       "Doris Day",         "Screen & song sweetheart","g"],
+  ["melcher",   "Marty Melcher",     "Producer",                "g"],
+  ["reagan",    "Ronald Reagan",     "40th President",          "g"],
+  ["wyman",     "Jane Wyman",        "Actress",                 "g"],
+  ["nancy",     "Nancy Reagan",      "First Lady",              "g"],
+  ["jlc",       "Jamie Lee Curtis",  "Actress",                 "m"],
+  ["cguest",    "Christopher Guest", "Comedy filmmaker",        "m"],
+  ["adamant",   "Adam Ant",          "New wave icon",           "m"],
+  ["tonycurtis","Tony Curtis",       "Actor",                   "g"],
+  ["janetleigh","Janet Leigh",       "Actress",                 "g"],
+  ["ckaufmann", "Christine Kaufmann","Actress",                 "g"],
+  ["kitharington","Kit Harington",   "Actor",                   "m"],
+  ["roseleslie","Rose Leslie",       "Actress",                 "m"],
+  ["dominguin", "Luis Miguel Dominguín","Bullfighting legend",  "g"],
+  ["luciabose", "Lucia Bosè",        "Actress",                 "g"],
+  ["walterchiari","Walter Chiari",   "Comedian & actor",        "g"],
+  ["gcscott",   "George C. Scott",   "Actor",                   "g"],
+  ["dewhurst",  "Colleen Dewhurst",  "Stage legend",            "g"],
+  ["vandevere", "Trish Van Devere",  "Actress",                 "g"],
+  ["fonda",     "Jane Fonda",        "Actress & activist",      "g"],
+  ["vadim",     "Roger Vadim",       "Director",                "g"],
+  ["bardot",    "Brigitte Bardot",   "Screen icon",             "g"],
+  ["charrier",  "Jacques Charrier",  "Actor",                   "g"],
+  ["sachs",     "Gunter Sachs",      "Photographer & playboy",  "g"],
+  ["distel",    "Sacha Distel",      "Singer",                  "g"],
+  ["deneuve",   "Catherine Deneuve", "French screen legend",    "g"],
+  ["bailey",    "David Bailey",      "Photographer",            "g"],
+  ["shrimpton", "Jean Shrimpton",    "The first supermodel",    "g"],
+  ["stamp",     "Terence Stamp",     "Actor",                   "g"],
+  ["mastroianni","Marcello Mastroianni","Italian screen legend","g"],
+  ["dunaway",   "Faye Dunaway",      "Actress",                 "g"],
+  ["peterwolf", "Peter Wolf",        "J. Geils frontman",       "g"],
+  ["hayden",    "Tom Hayden",        "Activist & politician",   "g"],
+  ["tedturner", "Ted Turner",        "Media mogul",             "m"],
+  ["dsutherland","Donald Sutherland","Actor",                   "g"],
+  ["shirleydouglas","Shirley Douglas","Actress",                "g"],
+  ["mcqueen",   "Steve McQueen",     "King of Cool",            "g"],
+  ["neile",     "Neile Adams",       "Actress & dancer",        "g"],
+  ["macgraw",   "Ali MacGraw",       "Actress",                 "g"],
+  ["revans",    "Robert Evans",      "Producer",                "g"],
+  ["phyllisgeorge","Phyllis George", "Sportscaster & Miss America","g"],
+  ["oxenberg",  "Catherine Oxenberg","Actress",                 "m"],
+  ["bminty",    "Barbara Minty",     "Model",                   "g"],
+  ["bleigh",    "Barbara Leigh",     "Actress & model",         "g"],
+  ["sandraknight","Sandra Knight",   "Actress",                 "g"],
+  ["rgraham",   "Robert Graham",     "Sculptor",                "m"],
+  ["hartnett",  "Josh Hartnett",     "Actor",                   "m"],
+  ["tamsin",    "Tamsin Egerton",    "Actress",                 "m"],
+  ["christie",  "Julie Christie",    "Actress",                 "g"],
+  ["bergman",   "Ingrid Bergman",    "Screen legend",           "g"],
+  ["rossellini","Roberto Rossellini","Director",                "g"],
+  ["magnani",   "Anna Magnani",      "Italian screen legend",   "g"],
+  ["capa",      "Robert Capa",       "War photographer",        "g"],
+  ["cooper2",   "Gary Cooper",       "Screen legend",           "g"],
+  ["neal",      "Patricia Neal",     "Actress",                 "g"],
+  ["dahl2",     "Roald Dahl",        "Author",                  "g"],
+  ["lupevelez", "Lupe Vélez",        "Mexican Spitfire",        "g"],
+  ["weissmuller","Johnny Weissmuller","Tarzan & Olympian",      "g"],
+  ["clarabow",  "Clara Bow",         "The It Girl",             "g"],
+  ["victorfleming","Victor Fleming", "Director",                "g"],
+  ["garbo",     "Greta Garbo",       "Screen sphinx",           "g"],
+  ["johngilbert","John Gilbert",     "Silent screen idol",      "g"],
+  ["inaclaire", "Ina Claire",        "Actress",                 "g"],
+  ["stokowski", "Leopold Stokowski", "Conductor",               "g"],
+  ["vanderbilt","Gloria Vanderbilt", "Heiress & designer",      "g"],
+  ["lumet",     "Sidney Lumet",      "Director",                "g"],
+  ["brando",    "Marlon Brando",     "Actor",                   "g"],
+  ["kashfi",    "Anna Kashfi",       "Actress",                 "g"],
+  ["movita",    "Movita Castaneda",  "Actress",                 "g"],
+  ["moreno",    "Rita Moreno",       "EGOT legend",             "g"],
+  ["audrey",    "Audrey Hepburn",    "Screen icon",             "g"],
+  ["melferrer", "Mel Ferrer",        "Actor & director",        "g"],
+  ["wolders",   "Robert Wolders",    "Actor",                   "g"],
+  ["holden",    "William Holden",    "Actor",                   "g"],
+  ["brendamarshall","Brenda Marshall","Actress",                "g"],
+  ["spowers",   "Stefanie Powers",   "Actress",                 "g"],
+  ["chaplin",   "Charlie Chaplin",   "The Tramp",               "g"],
+  ["oona",      "Oona O'Neill",      "Lady Chaplin",            "g"],
+  ["goddard",   "Paulette Goddard",  "Actress",                 "g"],
+  ["bmeredith", "Burgess Meredith",  "Actor",                   "g"],
+  ["remarque",  "Erich Maria Remarque","Novelist",              "g"],
+  ["negri",     "Pola Negri",        "Silent screen vamp",      "g"],
+  ["valentino", "Rudolph Valentino", "The Great Lover",         "g"],
+  ["rambova",   "Natacha Rambova",   "Designer",                "g"],
+  ["wayne",     "John Wayne",        "The Duke",                "g"],
+  ["ball",      "Lucille Ball",      "Comedy queen",            "g"],
+  ["desi",      "Desi Arnaz",        "Bandleader & TV pioneer", "g"],
+  ["hfonda",    "Henry Fonda",       "Actor",                   "g"],
+  ["sullavan",  "Margaret Sullavan", "Actress",                 "g"],
+  ["wyler",     "William Wyler",     "Director",                "g"],
+  ["lelandhayward","Leland Hayward", "Super-agent & producer",  "g"],
+  ["slimkeith", "Slim Keith",        "Socialite & style icon",  "g"],
+  ["hawks",     "Howard Hawks",      "Director",                "g"],
+  ["burt",      "Burt Reynolds",     "Actor",                   "g"],
+  ["judycarne", "Judy Carne",        "Laugh-In star",           "g"],
+  ["loni",      "Loni Anderson",     "Actress",                 "m"],
+  ["sallyfield","Sally Field",       "Actress",                 "m"],
+  ["dinah",     "Dinah Shore",       "Singer & TV pioneer",     "g"],
+  ["gmontgomery","George Montgomery","Actor",                   "g"],
+  ["tammy",     "Tammy Wynette",     "First Lady of Country",   "g"],
+  ["georgejones","George Jones",     "Country legend",          "g"],
+  ["mansfield", "Jayne Mansfield",   "Blonde bombshell",        "g"],
+  ["hargitay",  "Mickey Hargitay",   "Mr. Universe & actor",    "g"],
+  ["astaire",   "Fred Astaire",      "Dance legend",            "g"],
+  ["robynsmith","Robyn Smith",       "Pioneering jockey",       "m"],
+  ["crosby",    "Bing Crosby",       "Crooner",                 "g"],
+  ["dixielee",  "Dixie Lee",         "Singer & actress",        "g"],
+  ["kathryngrant","Kathryn Grant",   "Actress",                 "g"],
+  ["harriman",  "Pamela Harriman",   "Diplomat & legendary hostess","g"],
+  ["randolphchurchill","Randolph Churchill","Politician & writer","g"],
+  ["averell",   "Averell Harriman",  "Statesman",               "g"],
+  ["murrow",    "Edward R. Murrow",  "Broadcast legend",        "g"],
+  ["agnelli",   "Gianni Agnelli",    "Fiat titan",              "g"],
+  ["joancaulfield","Joan Caulfield", "Actress",                 "g"],
+  ["brinkley",  "Christie Brinkley", "Supermodel",              "m"],
+  ["billyjoel", "Billy Joel",        "Piano Man",               "m"],
+  ["katielee",  "Katie Lee",         "TV chef & author",        "m"],
+  ["elle",      "Elle Macpherson",   "The Body",                "m"],
+  ["busson",    "Arpad Busson",      "Financier",               "m"],
+  ["uma",       "Uma Thurman",       "Actress",                 "m"],
+  ["oldman",    "Gary Oldman",       "Actor",                   "m"],
+  ["ethanhawke","Ethan Hawke",       "Actor",                   "m"],
+  ["isabella",  "Isabella Rossellini","Actress & model",        "m"],
+  ["scorsese",  "Martin Scorsese",   "Director",                "m"],
+  ["liza",      "Liza Minnelli",     "EGOT legend",             "g"],
+  ["peterallen","Peter Allen",       "Entertainer",             "g"],
+  ["baryshnikov","Mikhail Baryshnikov","Ballet legend",         "g"],
+  ["lange",     "Jessica Lange",     "Actress",                 "m"],
+  ["shepard",   "Sam Shepard",       "Playwright & actor",      "g"],
+  ["pattismith","Patti Smith",       "Punk poet laureate",      "g"],
+  ["mapplethorpe","Robert Mapplethorpe","Photographer",         "g"],
+  ["fredsmith", "Fred Sonic Smith",  "MC5 guitarist",           "g"],
+  ["peggylipton","Peggy Lipton",     "Mod Squad star",          "g"],
+  ["quincy",    "Quincy Jones",      "Music titan",             "g"],
+  ["kinski",    "Nastassja Kinski",  "Actress",                 "m"],
+  ["lynseydepaul","Lynsey de Paul",  "Singer-songwriter",       "g"],
+  ["jamescoburn","James Coburn",     "Actor",                   "g"],
+  ["dudleymoore","Dudley Moore",     "Comedian & pianist",      "g"],
+  ["suzykendall","Suzy Kendall",     "Actress",                 "g"],
+  ["tuesdayweld","Tuesday Weld",     "Actress",                 "g"],
+  ["zukerman",  "Pinchas Zukerman",  "Violin virtuoso",         "m"],
+  ["silva",     "Alejandra Silva",   "Publicist & activist",    "m"],
+  ["martins",   "Sylvia Martins",    "Painter",                 "m"],
+  ["micheline", "Micheline Roquebrune","Painter",               "g"],
+  ["keely",     "Keely Shaye Smith", "Journalist",              "m"],
+  ["pilar",     "Pilar Pallete",     "Actress",                 "g"],
+  ["hilaria",   "Hilaria Baldwin",   "Media personality",       "m"],
+  ["shulman",   "Adam Shulman",      "Actor & designer",        "m"],
+  ["jwan",      "Jwan Yosef",        "Artist",                  "m"],
+  ["goss",      "Kenny Goss",        "Art dealer",              "m"],
+  ["sheree",    "Sheree Zampino",    "TV personality",          "m"],
+  ["delarua",   "Antonio de la Rúa", "Lawyer & businessman",    "m"],
+  ["hightower", "Grace Hightower",   "Philanthropist & host",   "m"],
+  ["nmitchell", "Nicole Mitchell",   "Model",                   "m"],
+  ["paige",     "Paige Butcher",     "Model",                   "m"],
+  ["syme",      "Jennifer Syme",     "Actress",                 "m"],
+  ["herron",    "Mark Herron",       "Actor",                   "g"],
+  ["garymorton","Gary Morton",       "Comedian",                "g"],
+  ["wyattcooper","Wyatt Cooper",     "Writer",                  "g"],
+  ["shevell",   "Nancy Shevell",     "Businesswoman",           "m"],
+  ["osceola",   "Anna Osceola",      "Actress",                 "m"],
+  ["milford",   "Penelope Milford",  "Actress",                 "g"],
+  ["allyson",   "June Allyson",      "Actress",                 "g"],
+  ["dickpowell","Dick Powell",       "Actor & singer",          "g"],
+  ["blondell",  "Joan Blondell",     "Actress",                 "g"],
+  ["bettedavis","Bette Davis",       "Screen legend",           "g"],
+  ["garymerrill","Gary Merrill",     "Actor",                   "g"],
+  ["georgebrent","George Brent",     "Actor",                   "g"],
+  ["annsheridan","Ann Sheridan",     "The Oomph Girl",          "g"],
+  ["jamesdean", "James Dean",        "Rebel icon",              "g"],
+  ["pierangeli","Pier Angeli",       "Actress",                 "g"],
+  ["vicdamone", "Vic Damone",        "Crooner",                 "g"],
+  ["diahanncarroll","Diahann Carroll","Actress & singer",       "g"],
+  ["poitier",   "Sidney Poitier",    "Screen pioneer",          "g"],
+  ["shimkus",   "Joanna Shimkus",    "Actress",                 "g"],
+  ["olivia",    "Olivia de Havilland","Screen legend",          "g"],
+  ["jimmystewart","James Stewart",   "Actor",                   "g"],
+  ["kirkdouglas","Kirk Douglas",     "Actor",                   "g"],
+  ["dianadill", "Diana Dill",        "Actress",                 "g"],
+  ["annebuydens","Anne Buydens",     "Producer & philanthropist","g"],
+  ["grable",    "Betty Grable",      "Pin-up queen",            "g"],
+  ["harryjames","Harry James",       "Bandleader",              "g"],
+  ["coogan",    "Jackie Coogan",     "Actor",                   "g"],
+  ["georgeraft","George Raft",       "Actor",                   "g"],
+  ["shearer",   "Norma Shearer",     "First Lady of MGM",       "g"],
+  ["thalberg",  "Irving Thalberg",   "Boy wonder producer",     "g"],
+  ["henie",     "Sonja Henie",       "Skating queen",           "g"],
+  ["topping",   "Dan Topping",       "Yankees owner",           "g"],
+  ["horne",     "Lena Horne",        "Singer & icon",           "g"],
+  ["hayton",    "Lennie Hayton",     "Composer",                "g"],
+  ["joelouis",  "Joe Louis",         "Boxing champion",         "g"],
+  ["maclaine",  "Shirley MacLaine",  "Actress",                 "g"],
+  ["mitchum",   "Robert Mitchum",    "Actor",                   "g"],
+  ["montand",   "Yves Montand",      "French star",             "g"],
+  ["signoret",  "Simone Signoret",   "French screen legend",    "g"],
+  ["piaf",      "Édith Piaf",        "The Little Sparrow",      "g"],
+  ["cerdan",    "Marcel Cerdan",     "Boxing champion",         "g"],
+  ["novak",     "Kim Novak",         "Actress",                 "g"],
+  ["sammydavis","Sammy Davis Jr.",   "Entertainer",             "g"],
+  ["maybritt",  "May Britt",         "Actress",                 "g"],
+  ["oberon",    "Merle Oberon",      "Actress",                 "g"],
+  ["korda",     "Alexander Korda",   "Producer & director",     "g"],
+  ["peck",      "Gregory Peck",      "Actor",                   "g"],
+  ["swanson",   "Gloria Swanson",    "Silent screen queen",     "g"],
+  ["falaise",   "Henri de la Falaise","Marquis & filmmaker",    "g"],
+  ["constancebennett","Constance Bennett","Actress",            "g"],
+  ["gilbertroland","Gilbert Roland", "Actor",                   "g"],
+  ["joekennedy","Joseph P. Kennedy", "Patriarch & financier",   "g"],
+  ["rosekennedy","Rose Kennedy",     "Kennedy matriarch",       "g"],
+  ["stanwyck",  "Barbara Stanwyck",  "Screen legend",           "g"],
+  ["roberttaylor","Robert Taylor",   "Actor",                   "g"],
+  ["frankfay",  "Frank Fay",         "Comedian",                "g"],
+  ["winters",   "Shelley Winters",   "Actress",                 "g"],
+  ["gassman",   "Vittorio Gassman",  "Italian screen legend",   "g"],
+  ["franciosa", "Anthony Franciosa", "Actor",                   "g"],
+  ["lorettayoung","Loretta Young",   "Actress",                 "g"],
+  ["nancybarbato","Nancy Sinatra Sr.","First Mrs. Sinatra",     "g"],
+  ["mayomethot","Mayo Methot",       "Actress",                 "g"],
+  ["andrews",   "Julie Andrews",     "Singing legend",          "g"],
+  ["walton",    "Tony Walton",       "Designer",                "g"],
+  ["bedwards",  "Blake Edwards",     "Director",                "g"],
+  ["jbarrymore","John Barrymore",    "The Great Profile",       "g"],
+  ["costello",  "Dolores Costello",  "Actress",                 "g"],
+  ["elainebarrie","Elaine Barrie",   "Actress",                 "g"],
+  ["leigh",     "Vivien Leigh",      "Scarlett herself",        "g"],
+  ["olivier",   "Laurence Olivier",  "Acting titan",            "g"],
+  ["esmond",    "Jill Esmond",       "Actress",                 "g"],
+  ["plowright", "Joan Plowright",    "Actress",                 "g"],
+  ["finch",     "Peter Finch",       "Actor",                   "g"],
+  ["michaeldouglas","Michael Douglas","Actor & producer",       "m"],
+  ["czj",       "Catherine Zeta-Jones","Actress",               "m"],
+  ["diandra",   "Diandra Luker",     "Producer",                "m"],
+  ["vaccaro",   "Brenda Vaccaro",    "Actress",                 "m"],
+  ["macfadyen", "Angus Macfadyen",   "Actor",                   "m"],
+  ["genewilder","Gene Wilder",       "Comedy legend",           "g"],
+  ["gilda",     "Gilda Radner",      "SNL original",            "g"],
+  ["gesmith",   "G.E. Smith",        "Guitarist",               "m"],
+  ["billmurray","Bill Murray",       "Comedy legend",           "m"],
+  ["rosemary",  "Rosemary Clooney",  "Singer",                  "g"],
+  ["joseferrer","José Ferrer",       "Actor",                   "g"],
+  ["utahagen",  "Uta Hagen",         "Stage legend",            "g"],
+  ["charisse",  "Cyd Charisse",      "Dance legend",            "g"],
+  ["tonymartin","Tony Martin",       "Singer",                  "g"],
+  ["alicefaye", "Alice Faye",        "Actress & singer",        "g"],
+  ["philharris","Phil Harris",       "Bandleader",              "g"],
+  ["berle",     "Milton Berle",      "Mr. Television",          "g"],
+  ["joycemathews","Joyce Mathews",   "Actress",                 "g"],
+  ["billyrose", "Billy Rose",        "Showman",                 "g"],
+  ["fannybrice","Fanny Brice",       "Funny Girl herself",      "g"],
+  ["eleanorholm","Eleanor Holm",     "Olympic swimmer",         "g"],
+  ["flynn",     "Errol Flynn",       "Swashbuckler",            "g"],
+  ["damita",    "Lili Damita",       "Actress",                 "g"],
+  ["wymore",    "Patrice Wymore",    "Actress",                 "g"],
+  ["curtiz",    "Michael Curtiz",    "Director",                "g"],
+  ["rockhudson","Rock Hudson",       "Leading man",             "g"],
+  ["phyllisgates","Phyllis Gates",   "Author",                  "g"],
+  ["armstrong2","Louis Armstrong",   "Jazz immortal",           "g"],
+  ["lilhardin", "Lil Hardin Armstrong","Jazz pioneer",          "g"],
+  ["jolson",    "Al Jolson",         "The Jazz Singer",         "g"],
+  ["keeler",    "Ruby Keeler",       "Dancer & actress",        "g"],
+  ["genekelly", "Gene Kelly",        "Dance legend",            "g"],
+  ["betsyblair","Betsy Blair",       "Actress",                 "g"],
+  ["royrogers", "Roy Rogers",        "King of the Cowboys",     "g"],
+  ["daleevans", "Dale Evans",        "Queen of the West",       "g"],
+  ["bettywhite","Betty White",       "National treasure",       "g"],
+  ["ludden",    "Allen Ludden",      "Game show host",          "g"],
+  ["temple",    "Shirley Temple",    "Child star & diplomat",   "g"],
+  ["agar",      "John Agar",         "Actor",                   "g"],
+  ["lemmon",    "Jack Lemmon",       "Actor",                   "g"],
+  ["feliciafarr","Felicia Farr",     "Actress",                 "g"],
+  ["macmurray", "Fred MacMurray",    "Actor",                   "g"],
+  ["junehaver", "June Haver",        "Actress",                 "g"],
+].map(([id, name, role, era]) => ({ id, name, role, era }));
+
+const bonds = [
+  /* ── Golden age marriages ── */
+  ["taylor","wilding","1952–57","m"],
+  ["taylor","todd","1957–58","m"],
+  ["taylor","fisher","1959–64","m"],
+  ["taylor","burton","1964–74 · 1975–76","m"],
+  ["taylor","warner","1976–82","m"],
+  ["fisher","reynolds","1955–59","m"],
+  ["fisher","stevens","1967–69","m"],
+  ["sinatra","gardner","1951–57","m"],
+  ["sinatra","farrow","1966–68","m"],
+  ["sinatra","marx","1976–98","m"],
+  ["marx","zeppo","1959–73","m"],
+  ["gardner","rooney","1942–43","m"],
+  ["gardner","shaw","1945–46","m"],
+  ["shaw","turner","1940","m"],
+  ["shaw","keyes","1957–85","m"],
+  ["turner","barker","1953–57","m"],
+  ["keyes","huston","1946–50","m"],
+  ["farrow","previn","1970–79","m"],
+  ["monroe","dimaggio","1954","m"],
+  ["monroe","miller","1956–61","m"],
+  ["bogart","bacall","1945–57","m"],
+  ["bacall","robards","1961–69","m"],
+  ["wood","wagner","1957–62 · 1972–81","m"],
+  ["elvis","priscilla","1967–73","m"],
+  /* ── Golden age bridges: confirmed partnerships ── */
+  ["keyes","todd","1953–56 · partners","p"],
+  ["sinatra","bacall","1957–58 · engaged","p"],
+  ["sinatra","monroe","1961 · partners","p"],
+  ["farrow","allen","1980–92 · partners","p"],
+  ["allen","keaton","c. 1969–72 · partners","p"],
+  ["keaton","beatty","c. 1979–80 · partners","p"],
+  ["beatty","wood","1961–62 · partners","p"],
+  ["beatty","madonna","1990 · partners","p"],
+  ["wood","elvis","1956 · partners","p"],
+  ["elvis","lthompson","1972–76 · partners","p"],
+  /* ── The Laurel Canyon corridor ── */
+  ["beatty","carly","c. 1971 · partners","p"],
+  ["carly","jtaylor","1972–83","m"],
+  ["jtaylor","joni","c. 1970–71 · partners","p"],
+  ["joni","nash","1968–70 · partners","p"],
+  ["joni","browne","c. 1971–72 · partners","p"],
+  ["browne","hannah","1983–92 · partners","p"],
+  ["hannah","jfkjr","1988–94 · partners","p"],
+  ["hannah","kilmer","c. 2001 · partners","p"],
+  ["hannah","nyoung","2018–","m"],
+  ["jfkjr","bessette","1996–99","m"],
+  ["kilmer","whalley","1988–96","m"],
+  ["kilmer","cher","1982–84 · partners","p"],
+  ["cher","sonny","1964–75","m"],
+  ["cher","gallman","1975–79","m"],
+  ["cher","cruise","1985–86 · partners","p"],
+  ["cher","sambora","c. 1989 · partners","p"],
+  /* ── The Beatty–Madonna–Penn spine ── */
+  ["beatty","bening","1992–","m"],
+  ["madonna","penn","1985–89","m"],
+  ["madonna","ritchie","2000–08","m"],
+  ["madonna","rodman","1994 · partners","p"],
+  ["penn","wright","1996–2010","m"],
+  /* ── Modern marriages ── */
+  ["jlo","manthony","2004–14","m"],
+  ["jlo","affleck","2022–25","m"],
+  ["manthony","torres","2000–04","m"],
+  ["manthony","ferreira","2023–","m"],
+  ["affleck","garner","2005–18","m"],
+  ["garner","foley","2000–04","m"],
+  ["pitt","aniston","2000–05","m"],
+  ["pitt","jolie","2014–19","m"],
+  ["aniston","theroux","2015–18","m"],
+  ["jolie","jlmiller","1996–99","m"],
+  ["jolie","thornton","2000–03","m"],
+  ["paltrow","martin","2003–16","m"],
+  ["paltrow","falchuk","2018–","m"],
+  ["diaz","madden","2015–","m"],
+  ["bullock","jesse","2005–10","m"],
+  ["mcconaughey","alves","2012–","m"],
+  ["cruise","rogers","1987–90","m"],
+  ["cruise","kidman","1990–2001","m"],
+  ["cruise","holmes","2006–12","m"],
+  ["kidman","urban","2006–26","m"],
+  ["cruz","bardem","2010–","m"],
+  ["kutcher","dmoore","2005–13","m"],
+  ["kutcher","kunis","2015–","m"],
+  ["dmoore","willis","1987–2000","m"],
+  ["willis","heming","2009–","m"],
+  ["estevez","abdul","1992–94","m"],
+  ["scarjo","ryan","2008–11","m"],
+  ["scarjo","jost","2020–","m"],
+  ["ryan","lively","2012–","m"],
+  ["pamela","tommylee","1995–98","m"],
+  ["pamela","kidrock","2006–07","m"],
+  ["pamela","salomon","2007 · 2014–15","m"],
+  ["salomon","doherty","2002","m"],
+  ["tommylee","locklear","1986–93","m"],
+  ["tommylee","furlan","2019–","m"],
+  ["locklear","sambora","1994–2007","m"],
+  ["kim","humphries","2011–13","m"],
+  ["kim","kanye","2014–22","m"],
+  ["krisj","rkardashian","1978–91","m"],
+  ["krisj","caitlyn","1991–2015","m"],
+  ["caitlyn","lthompson","1981–86","m"],
+  ["lthompson","foster","1991–2005","m"],
+  ["foster","hadid","2011–17","m"],
+  ["foster","mcphee","2019–","m"],
+  ["beckinsale","wiseman","2004–19","m"],
+  ["rodman","electra","1998–99","m"],
+  ["electra","navarro","2003–07","m"],
+  ["britney","federline","2004–07","m"],
+  ["britney","asghari","2022–24","m"],
+  ["timberlake","biel","2012–","m"],
+  ["cannon","mariah","2008–16","m"],
+  ["mariah","mottola","1993–98","m"],
+  ["jeter","hannahd","2016–","m"],
+  ["culkin","miner","1998–2002","m"],
+  ["antonoff","qualley","2023–","m"],
+  ["joejonas","sophieturner","2019–24","m"],
+  ["cooper","esposito","2006–07","m"],
+  ["mphillips","jphillips","1962–70","m"],
+  ["mphillips","hopper","1970 · 8 days","m"],
+  ["seinfeld","sklar","1999–","m"],
+  ["stiller","ctaylor","2000–","m"],
+  ["ford","mathison","1983–2004","m"],
+  ["ford","flockhart","2010–","m"],
+  ["carrie","psimon","1983–84","m"],
+  ["psimon","brickell","1992–","m"],
+  ["aykroyd","dixon","1983–2022","m"],
+  ["nph","burtka","2014–","m"],
+  ["ellen","portia","2008–","m"],
+  ["hedison","jodiefoster","2014–","m"],
+  ["smartin","tennant","1986–94","m"],
+  ["depp","heard","2015–17","m"],
+  ["jbrolin","dianelane","2004–13","m"],
+  ["dianelane","lambert","1988–94","m"],
+  ["bacon","sedgwick","1988–","m"],
+  ["pollan","mjfox","1988–","m"],
+  ["moss","hince","2011–16","m"],
+  ["musk","riley","2010–12 · 2013–16","m"],
+  ["kravitz","bonet","1987–93","m"],
+  ["bonet","momoa","2017–24","m"],
+  ["paradis","benchetrit","2018–","m"],
+  ["jgrey","gregg","2001–21","m"],
+  ["broderick","sjp","1997–","m"],
+  ["hunt","azaria","1999–2000","m"],
+  ["katyperry","brand","2010–12","m"],
+  ["bloom","kerr","2010–13","m"],
+  ["kerr","spiegel","2017–","m"],
+  ["jsimpson","lachey","2002–06","m"],
+  ["lachey","minnillo","2011–","m"],
+  ["gisele","brady","2009–22","m"],
+  ["clooney","balsam","1989–93","m"],
+  ["clooney","amal","2014–","m"],
+  ["preston","travolta","1991–2020","m"],
+  ["csheen","drichards","2002–06","m"],
+  ["zellweger","chesney","2005","m"],
+  ["carrey","holly","1996–97","m"],
+  ["jmccarthy","wahlberg","2014–","m"],
+  ["julia","lovett","1993–95","m"],
+  ["neeson","natasha","1994–2009","m"],
+  ["mirren","hackford","1997–","m"],
+  ["shields","agassi","1997–99","m"],
+  ["agassi","graf","2001–","m"],
+  ["streisand","gould","1963–71","m"],
+  ["streisand","jamesbrolin","1998–","m"],
+  ["fawcett","majors","1973–82","m"],
+  ["donjohnson","griffith","1976 · 1989–96","m"],
+  ["griffith","bauer","1981–89","m"],
+  ["griffith","banderas","1996–2015","m"],
+  ["miley","liamh","2018–20","m"],
+  ["nickjonas","priyanka","2018–","m"],
+  ["bieber","hailey","2018–","m"],
+  ["givens","tyson","1988–89","m"],
+  ["cage","arquette","1995–2001","m"],
+  ["cage","lmp","2002–04","m"],
+  ["arquette","tjane","2006–11","m"],
+  ["lmp","mjackson","1994–96","m"],
+  ["tatum","mcenroe","1986–94","m"],
+  ["halle","justice","1993–97","m"],
+  ["halle","benet","2001–05","m"],
+  ["halle","martinez","2013–16","m"],
+  ["benet","testolini","2011–","m"],
+  ["testolini","prince","2001–06","m"],
+  ["prince","mayte","1996–2000","m"],
+  ["basinger","alecbaldwin","1993–2002","m"],
+  ["goldie","bhudson","1976–82","m"],
+  ["kurt","hubley","1979–83","m"],
+  ["bhudson","cwilliams","1982–2000","m"],
+  ["will","jada","1997–","m"],
+  ["beyonce","jayz","2008–","m"],
+  ["hanks","rita","1988–","m"],
+  ["denzel","pauletta","1983–","m"],
+  ["deniro","abbott","1976–88","m"],
+  ["judd","franchitti","2001–13","m"],
+  ["sheridan","hamlin","1991–92","m"],
+  ["hamlin","rinna","1997–","m"],
+  ["andress","jderek","1957–66","m"],
+  ["jderek","levans","1968–74","m"],
+  ["jderek","boderek","1976–98","m"],
+  ["boderek","corbett","2020–","m"],
+  ["katehudson","crobinson","2000–07","m"],
+  ["clapton","boyd","1979–89","m"],
+  ["boyd","gharrison","1966–77","m"],
+  ["bruni","sarkozy","2008–","m"],
+  ["jagger","bianca","1971–78","m"],
+  ["jerryhall","murdoch","2016–22","m"],
+  ["maples","trump","1993–99","m"],
+  ["trump","ivana","1977–92","m"],
+  ["trump","melania","2005–","m"],
+  ["coolidge","kristofferson","1973–80","m"],
+  ["ghamilton","alana","1972–75","m"],
+  ["alana","rodstewart","1979–84","m"],
+  ["rodstewart","rachelhunter","1990–2006","m"],
+  ["rodstewart","pennylancaster","2007–","m"],
+  ["brittekland","petersellers","1964–68","m"],
+  ["ashleyhamilton","doherty","1993–94","m"],
+  ["ashleyhamilton","everhart","1996–97","m"],
+  ["stallone","nielsen","1985–87","m"],
+  ["stallone","flavin","1997–","m"],
+  ["joelmadden","nrichie","2010–","m"],
+  ["mandy","ryanadams","2009–16","m"],
+  ["mandy","tgoldsmith","2018–","m"],
+  ["roddick","decker","2009–","m"],
+  ["jemima","imrankhan","1995–2004","m"],
+  ["reese","phillippe","1999–2008","m"],
+  ["dunst","plemons","2022–","m"],
+  ["lennon","cynthialennon","1962–68","m"],
+  ["lennon","yoko","1969–80","m"],
+  ["paulmc","lindamc","1969–98","m"],
+  ["paulmc","mills","2002–08","m"],
+  ["ringo","maureen","1965–75","m"],
+  ["ringo","bbach","1981–","m"],
+  ["streep","gummer","1978–","m"],
+  ["turlington","eburns","2003–","m"],
+  ["watts","crudup","2023–","m"],
+  ["danes","dancy","2009–","m"],
+  ["mwilliams","kail","2020–","m"],
+  ["jonze","sofia","1999–2003","m"],
+  ["sofia","tmars","2011–","m"],
+  ["whitney","bobbybrown","1992–2007","m"],
+  ["emurphy","tedmonds","2008","m"],
+  ["tedmonds","babyface","1992–2005","m"],
+  ["bowie","angiebowie","1970–80","m"],
+  ["bowie","iman","1992–2016","m"],
+  ["sarandon","csarandon","1967–79","m"],
+  ["malle","bergen","1980–95","m"],
+  ["serena","ohanian","2017–","m"],
+  ["weisz","craig","2011–","m"],
+  ["hudgens","coletucker","2023–","m"],
+  ["jobs","laurene","1991–2011","m"],
+  ["elton","furnish","1993–","m"],
+  ["springsteen","juliannep","1985–89","m"],
+  ["springsteen","scialfa","1991–","m"],
+  ["newman","woodward","1958–2008","m"],
+  ["gwen","rossdale","2002–16","m"],
+  ["gwen","shelton","2021–","m"],
+  ["shelton","mlambert","2011–15","m"],
+  ["eastwood","dinaruiz","1996–2014","m"],
+  ["megryan","dquaid","1991–2001","m"],
+  ["rcrowe","dspencer","2003–18","m"],
+  ["grant","cherrill","1934–35","m"],
+  ["grant","hutton2","1942–45","m"],
+  ["grant","bdrake","1949–62","m"],
+  ["grant","dcannon","1965–68","m"],
+  ["loren","ponti","1966–2007","m"],
+  ["hutton2","rubirosa","1953–54","m"],
+  ["hutton2","voncramm","1955–59","m"],
+  ["rubirosa","darrieux","1942–47","m"],
+  ["rubirosa","dorisduke","1947–48","m"],
+  ["zsazsa","sanders","1949–54","m"],
+  ["swayze","niemi","1975–2009","m"],
+  ["channing","jennadewan","2009–19","m"],
+  ["zoe","glusman","2019–21","m"],
+  ["zoesaldana","perego","2013–","m"],
+  ["huma","weiner","2010–17","m"],
+  ["huma","alexsoros","2025–","m"],
+  ["judy","drose","1941–44","m"],
+  ["judy","minnelli","1945–51","m"],
+  ["judy","luft","1952–65","m"],
+  ["drose","martharaye","1938–41","m"],
+  ["tyronepower","lindachristian","1949–56","m"],
+  ["lamas","dahl","1954–60","m"],
+  ["lamas","estherwilliams","1969–2004","m"],
+  ["hughes","jeanpeters","1957–71","m"],
+  ["gingerrogers","lewayres","1934–40","m"],
+  ["gable","lombard","1939–42","m"],
+  ["gable","ashley","1949–52","m"],
+  ["joancrawford","fairbanksjr","1929–33","m"],
+  ["joancrawford","tone","1935–39","m"],
+  ["lombard","wpowell","1931–33","m"],
+  ["ashley","fairbankssr","1936–39","m"],
+  ["fairbankssr","pickford","1920–36","m"],
+  ["pickford","buddyrogers","1937–79","m"],
+  ["hayworth","welles","1943–47","m"],
+  ["hayworth","alykhan","1949–53","m"],
+  ["hayworth","haymes","1953–55","m"],
+  ["tierney","cassini","1941–52","m"],
+  ["gracekelly","rainier","1956–82","m"],
+  ["jfk","jackie","1953–63","m"],
+  ["glennford","eleanorpowell","1943–59","m"],
+  ["hedy","markey","1939–41","m"],
+  ["hedy","loder","1943–47","m"],
+  ["markey","loy","1946–50","m"],
+  ["markey","jbennett","1932–37","m"],
+  ["jbennett","wanger","1940–65","m"],
+  ["drew","erlandson","1994–95","m"],
+  ["drew","tomgreen","2001–02","m"],
+  ["justinlong","bosworth","2023–","m"],
+  ["seyfried","sadoski","2017–","m"],
+  ["cox","darquette","1999–2013","m"],
+  ["lilycollins","cmcdowell","2021–","m"],
+  ["munn","mulaney","2024–","m"],
+  ["mulaney","tendler","2014–21","m"],
+  ["duhamel","fergie","2009–19","m"],
+  ["page","portner","2018–21","m"],
+  ["katemara","jamiebell","2017–","m"],
+  ["jamiebell","erwood","2012–14","m"],
+  ["krasinski","blunt","2010–","m"],
+  ["buble","lopilato","2011–","m"],
+  ["markronson","delabaume","2011–18","m"],
+  ["markronson","gracegummer","2021–","m"],
+  ["tobey","jmeyer","2007–16","m"],
+  ["branagh","thompson","1989–95","m"],
+  ["thompson","wise","2003–","m"],
+  ["bellucci","cassel","1999–2013","m"],
+  ["ritaora","taika","2022–","m"],
+  ["emmastone","mccary","2020–","m"],
+  ["poehler","arnett","2003–16","m"],
+  ["arnett","pamiller","1994–95","m"],
+  ["gere","ccrawford","1991–95","m"],
+  ["gere","lowell","2002–16","m"],
+  ["ccrawford","gerber","1998–","m"],
+  ["lowell","gdunne","1989–95","m"],
+  ["schwimmer","buckman","2010–17","m"],
+  ["imbruglia","djohns","2003–08","m"],
+  ["jackman","furness","1996–2023","m"],
+  ["suttonfoster","borle","2006–10","m"],
+  ["brosnan","cassandraharris","1980–91","m"],
+  ["apatow","lesliemann","1997–","m"],
+  ["heigl","joshkelley","2007–","m"],
+  ["rogen","laurenmiller","2011–","m"],
+  ["nayarivera","ryandorsey","2014–18","m"],
+  ["carrie2","mikefisher","2010–","m"],
+  ["vergara","manganiello","2015–24","m"],
+  ["longoria","tonyparker","2007–11","m"],
+  ["longoria","baston","2016–","m"],
+  ["cuoco","sweeting","2013–16","m"],
+  ["cuoco","karlcook","2018–22","m"],
+  ["smg","freddieprinze","2002–","m"],
+  ["jlh","hallisay","2013–","m"],
+  ["stamos","romijn","1998–2005","m"],
+  ["romijn","oconnell","2007–","m"],
+  ["zooey","gibbard","2009–12","m"],
+  ["ripa","consuelos","1996–","m"],
+  ["kurtcobain","courtneylove","1992–94","m"],
+  ["salma","pinault","2009–","m"],
+  ["legend","teigen","2013–","m"],
+  ["connery","cilento","1962–73","m"],
+  ["cilento","ashaffer","1985–2001","m"],
+  ["day","melcher","1951–68","m"],
+  ["reagan","wyman","1940–49","m"],
+  ["reagan","nancy","1952–2004","m"],
+  ["jlc","cguest","1984–","m"],
+  ["tonycurtis","janetleigh","1951–62","m"],
+  ["tonycurtis","ckaufmann","1963–68","m"],
+  ["kitharington","roseleslie","2018–","m"],
+  ["dominguin","luciabose","1955–68","m"],
+  ["gcscott","dewhurst","1960–65 · 1967–72","m"],
+  ["gcscott","vandevere","1972–99","m"],
+  ["allyson","dickpowell","1945–63","m"],
+  ["dickpowell","blondell","1936–44","m"],
+  ["blondell","todd","1947–50","m"],
+  ["bettedavis","garymerrill","1950–60","m"],
+  ["georgebrent","annsheridan","1942–43","m"],
+  ["pierangeli","vicdamone","1954–58","m"],
+  ["vicdamone","diahanncarroll","1987–96","m"],
+  ["poitier","shimkus","1976–2022","m"],
+  ["kirkdouglas","dianadill","1943–51","m"],
+  ["kirkdouglas","annebuydens","1954–2020","m"],
+  ["grable","coogan","1937–39","m"],
+  ["grable","harryjames","1943–65","m"],
+  ["shearer","thalberg","1927–36","m"],
+  ["henie","topping","1940–46","m"],
+  ["horne","hayton","1947–71","m"],
+  ["montand","signoret","1951–85","m"],
+  ["sammydavis","maybritt","1960–68","m"],
+  ["oberon","korda","1939–45","m"],
+  ["oberon","wolders","1975–79","m"],
+  ["swanson","falaise","1925–31","m"],
+  ["falaise","constancebennett","1931–40","m"],
+  ["constancebennett","gilbertroland","1941–46","m"],
+  ["joekennedy","rosekennedy","1914–69","m"],
+  ["stanwyck","frankfay","1928–35","m"],
+  ["stanwyck","roberttaylor","1939–51","m"],
+  ["winters","gassman","1952–54","m"],
+  ["winters","franciosa","1957–60","m"],
+  ["sinatra","nancybarbato","1939–51","m"],
+  ["bogart","mayomethot","1938–45","m"],
+  ["andrews","walton","1959–67","m"],
+  ["andrews","bedwards","1969–2010","m"],
+  ["jbarrymore","costello","1928–34","m"],
+  ["jbarrymore","elainebarrie","1936–40","m"],
+  ["leigh","olivier","1940–60","m"],
+  ["olivier","esmond","1930–40","m"],
+  ["olivier","plowright","1961–89","m"],
+  ["michaeldouglas","diandra","1977–2000","m"],
+  ["michaeldouglas","czj","2000–","m"],
+  ["genewilder","gilda","1984–89","m"],
+  ["gilda","gesmith","1980–82","m"],
+  ["rosemary","joseferrer","1953–61 · 1964–67","m"],
+  ["joseferrer","utahagen","1938–48","m"],
+  ["charisse","tonymartin","1948–2008","m"],
+  ["tonymartin","alicefaye","1937–40","m"],
+  ["alicefaye","philharris","1941–95","m"],
+  ["berle","joycemathews","1941–47 · 1949–50","m"],
+  ["joycemathews","billyrose","1956–63","m"],
+  ["billyrose","fannybrice","1929–38","m"],
+  ["billyrose","eleanorholm","1939–54","m"],
+  ["flynn","damita","1935–42","m"],
+  ["flynn","wymore","1950–59","m"],
+  ["damita","curtiz","1925–26","m"],
+  ["rockhudson","phyllisgates","1955–58","m"],
+  ["armstrong2","lilhardin","1924–38","m"],
+  ["jolson","keeler","1928–40","m"],
+  ["genekelly","betsyblair","1941–57","m"],
+  ["royrogers","daleevans","1947–98","m"],
+  ["bettywhite","ludden","1963–81","m"],
+  ["temple","agar","1945–50","m"],
+  ["lemmon","feliciafarr","1962–2001","m"],
+  ["macmurray","junehaver","1954–91","m"],
+  ["gere","silva","2018–","m"],
+  ["connery","micheline","1975–2020","m"],
+  ["brosnan","keely","2001–","m"],
+  ["wayne","pilar","1954–79","m"],
+  ["alecbaldwin","hilaria","2012–","m"],
+  ["anne","shulman","2012–","m"],
+  ["rickymartin","jwan","2017–23","m"],
+  ["will","sheree","1992–95","m"],
+  ["deniro","hightower","1997–2018","m"],
+  ["emurphy","nmitchell","1993–2006","m"],
+  ["judy","herron","1965–67","m"],
+  ["ball","garymorton","1961–89","m"],
+  ["vanderbilt","wyattcooper","1963–78","m"],
+  ["paulmc","shevell","2011–","m"],
+  ["hamm","osceola","2023–","m"],
+  ["bergman","rossellini","1950–57","m"],
+  ["brando","kashfi","1957–59","m"],
+  ["brando","movita","1960–62","m"],
+  ["audrey","melferrer","1954–68","m"],
+  ["holden","brendamarshall","1941–71","m"],
+  ["chaplin","goddard","1936–42","m"],
+  ["chaplin","oona","1943–77","m"],
+  ["goddard","bmeredith","1944–49","m"],
+  ["goddard","remarque","1958–70","m"],
+  ["valentino","rambova","1923–25","m"],
+  ["johngilbert","inaclaire","1929–31","m"],
+  ["stokowski","vanderbilt","1945–55","m"],
+  ["vanderbilt","lumet","1956–63","m"],
+  ["ball","desi","1940–60","m"],
+  ["hfonda","sullavan","1931–33","m"],
+  ["sullavan","wyler","1934–36","m"],
+  ["sullavan","lelandhayward","1936–47","m"],
+  ["hawks","slimkeith","1941–49","m"],
+  ["slimkeith","lelandhayward","1949–60","m"],
+  ["burt","judycarne","1963–65","m"],
+  ["burt","loni","1988–93","m"],
+  ["dinah","gmontgomery","1943–62","m"],
+  ["tammy","georgejones","1969–75","m"],
+  ["mansfield","hargitay","1958–64","m"],
+  ["astaire","robynsmith","1980–87","m"],
+  ["crosby","dixielee","1930–52","m"],
+  ["crosby","kathryngrant","1957–77","m"],
+  ["weissmuller","lupevelez","1933–39","m"],
+  ["neal","dahl2","1953–83","m"],
+  ["harriman","randolphchurchill","1939–46","m"],
+  ["lelandhayward","harriman","1960–71","m"],
+  ["harriman","averell","1971–86","m"],
+  ["brinkley","billyjoel","1985–94","m"],
+  ["billyjoel","katielee","2004–10","m"],
+  ["uma","oldman","1990–92","m"],
+  ["uma","ethanhawke","1998–2005","m"],
+  ["isabella","scorsese","1979–82","m"],
+  ["liza","peterallen","1967–74","m"],
+  ["pattismith","fredsmith","1980–94","m"],
+  ["peggylipton","quincy","1974–90","m"],
+  ["dudleymoore","suzykendall","1968–72","m"],
+  ["dudleymoore","tuesdayweld","1975–80","m"],
+  ["tuesdayweld","zukerman","1985–98","m"],
+  ["fonda","vadim","1965–73","m"],
+  ["fonda","hayden","1973–90","m"],
+  ["fonda","tedturner","1991–2001","m"],
+  ["dsutherland","shirleydouglas","1966–70","m"],
+  ["vadim","bardot","1952–57","m"],
+  ["bardot","charrier","1959–62","m"],
+  ["bardot","sachs","1966–69","m"],
+  ["deneuve","bailey","1965–72","m"],
+  ["dunaway","peterwolf","1974–79","m"],
+  ["mcqueen","neile","1956–72","m"],
+  ["mcqueen","macgraw","1973–78","m"],
+  ["mcqueen","bminty","1980","m"],
+  ["macgraw","revans","1969–72","m"],
+  ["revans","phyllisgeorge","1977–78","m"],
+  ["revans","oxenberg","1998","m"],
+  ["nicholson","sandraknight","1962–68","m"],
+  ["anjelica","rgraham","1992–2008","m"],
+  ["hartnett","tamsin","2021–","m"],
+  /* ── Modern bridges: confirmed engagements & partnerships ── */
+  ["pitt","paltrow","1996–97 · engaged","p"],
+  ["affleck","paltrow","1997–2000 · partners","p"],
+  ["jlo","arod","2017–21 · engaged","p"],
+  ["arod","diaz","2010–11 · partners","p"],
+  ["diaz","timberlake","2003–07 · partners","p"],
+  ["diaz","leto","c. 1999–2003 · engaged","p"],
+  ["aniston","donovan","1995–98 · partners","p"],
+  ["donovan","bullock","c. 1992–95 · engaged","p"],
+  ["bullock","mcconaughey","c. 1996–98 · partners","p"],
+  ["mcconaughey","cruz","2005–06 · partners","p"],
+  ["cruise","cruz","2001–04 · partners","p"],
+  ["penn","scarjo","2011 · partners","p"],
+  ["ryan","alanis","2004–07 · engaged","p"],
+  ["dmoore","estevez","c. 1984–86 · engaged","p"],
+  ["britney","timberlake","1999–2002 · partners","p"],
+  ["kim","davidson","2021–22 · partners","p"],
+  ["davidson","grande","2018 · engaged","p"],
+  ["davidson","beckinsale","2019 · partners","p"],
+  ["beckinsale","sheen","1995–2003 · partners","p"],
+  ["sheen","silverman","2014–18 · partners","p"],
+  ["kim","cannon","2006–07 · partners","p"],
+  ["mariah","luismiguel","1998–2001 · partners","p"],
+  ["mariah","jeter","c. 1997–98 · partners","p"],
+  ["jeter","minka","2008–12 · partners","p"],
+  ["jeter","biel","c. 2007 · partners","p"],
+  ["kunis","culkin","2002–11 · partners","p"],
+  ["culkin","song","2017– · partners","p"],
+  ["scarjo","antonoff","c. 2001–02 · HS sweethearts","p"],
+  ["antonoff","dunham","2012–17 · partners","p"],
+  ["qualley","davidson","2019 · partners","p"],
+  ["biel","evans","2001–06 · partners","p"],
+  ["evans","minka","2012–13 · partners","p"],
+  ["song","trace","2010–12 · engaged","p"],
+  ["trace","lovato","2009 · partners","p"],
+  ["lovato","wilmer","2010–16 · partners","p"],
+  ["lovato","joejonas","2010 · partners","p"],
+  ["joejonas","swift","2008 · partners","p"],
+  ["joejonas","gigi","2015 · partners","p"],
+  ["swift","kelce","2023– · engaged","p"],
+  ["gigi","zayn","2015–21 · partners","p"],
+  ["gigi","cooper","2023– · partners","p"],
+  ["cooper","shayk","2015–19 · partners","p"],
+  ["shayk","kanye","2021 · partners","p"],
+  ["silverman","kimmel","2002–09 · partners","p"],
+  ["alanis","coulier","c. 1992–93 · partners","p"],
+  ["locklear","spade","2006–07 · partners","p"],
+  ["spade","boyle","c. 1999 · partners","p"],
+  ["boyle","nicholson","1999–2004 · partners","p"],
+  ["nicholson","anjelica","1973–89 · partners","p"],
+  ["nicholson","mphillips","c. 1971 · partners","p"],
+  ["mphillips","beatty","c. 1975–76 · partners","p"],
+  ["seinfeld","leifer","1970s · partners","p"],
+  ["rwilliams","boosler","c. 1976–79 · partners","p"],
+  ["boosler","kaufman","c. 1971–73 · partners","p"],
+  ["stiller","tripplehorn","c. 1990–95 · engaged","p"],
+  ["stiller","garofalo","c. 1990 · partners","p"],
+  ["ford","carrie","1976 · partners","p"],
+  ["carrie","aykroyd","1980 · engaged","p"],
+  ["psimon","duvall","1976–77 · partners","p"],
+  ["ctaylor","nph","c. 1997–98 · partners","p"],
+  ["ellen","heche","1997–2000 · partners","p"],
+  ["ellen","hedison","2001–04 · partners","p"],
+  ["heche","smartin","c. 1994–97 · partners","p"],
+  ["heche","tupper","2007–18 · partners","p"],
+  ["smartin","bpeters","c. 1977–81 · partners","p"],
+  ["smartin","hannah","c. 1993 · partners","p"],
+  ["ford","boyle","c. 2001 · partners","p"],
+  ["ford","mdriver","c. 2001 · partners","p"],
+  ["mdriver","damon","1997–98 · partners","p"],
+  ["mdriver","jbrolin","2001 · engaged","p"],
+  ["damon","winona","2000–02 · partners","p"],
+  ["winona","depp","1990–93 · engaged","p"],
+  ["depp","moss","1994–98 · partners","p"],
+  ["depp","paradis","1998–2012 · partners","p"],
+  ["dianelane","jbj","c. 1985 · partners","p"],
+  ["bacon","pollan","c. 1983–87 · partners","p"],
+  ["winona","pirner","1993–96 · partners","p"],
+  ["moss","doherty2","2005–07 · partners","p"],
+  ["heard","musk","2016–18 · partners","p"],
+  ["musk","grimes","2018–22 · partners","p"],
+  ["paradis","kravitz","1991–96 · partners","p"],
+  ["kravitz","kidman","c. 2003 · engaged","p"],
+  ["momoa","arjona","2024– · partners","p"],
+  ["dillon","diaz","1995–98 · partners","p"],
+  ["dillon","dianelane","c. 1982–84 · partners","p"],
+  ["depp","fenn","1985–88 · engaged","p"],
+  ["depp","jgrey","1989 · engaged","p"],
+  ["jgrey","broderick","1987–88 · partners","p"],
+  ["broderick","hunt","c. 1988–92 · partners","p"],
+  ["sjp","rdj","1984–91 · partners","p"],
+  ["sjp","jfkjr","1991 · partners","p"],
+  ["mjfox","mckeon","c. 1985–88 · partners","p"],
+  ["mckeon","baio","c. 1982–84 · partners","p"],
+  ["baio","pamela","c. 1989–93 · partners","p"],
+  ["baio","locklear","c. 1984 · partners","p"],
+  ["swift","mayer","2009–10 · partners","p"],
+  ["swift","gyllenhaal","2010–11 · partners","p"],
+  ["swift","styles","2012–13 · partners","p"],
+  ["swift","calvinharris","2015–16 · partners","p"],
+  ["swift","hiddleston","2016 · partners","p"],
+  ["swift","alwyn","2017–23 · partners","p"],
+  ["mayer","aniston","2008–09 · partners","p"],
+  ["mayer","katyperry","2012–15 · partners","p"],
+  ["mayer","jsimpson","2006–07 · partners","p"],
+  ["mayer","minka","c. 2007 · partners","p"],
+  ["katyperry","bloom","2016– · engaged","p"],
+  ["jsimpson","romo","2007–08 · partners","p"],
+  ["leo","gisele","2000–05 · partners","p"],
+  ["leo","bar","2005–11 · partners","p"],
+  ["leo","lively","2011 · partners","p"],
+  ["leo","morrone","2017–22 · partners","p"],
+  ["leo","ceretti","2023– · partners","p"],
+  ["brady","moynahan","2004–06 · partners","p"],
+  ["brady","shayk","2023 · partners","p"],
+  ["clooney","preston","c. 1987–89 · partners","p"],
+  ["clooney","canalis","2009–11 · partners","p"],
+  ["clooney","keibler","2011–13 · partners","p"],
+  ["clooney","zellweger","2001 · partners","p"],
+  ["preston","csheen","1990 · engaged","p"],
+  ["drichards","sambora","2006–07 · partners","p"],
+  ["zellweger","carrey","1999–2000 · partners","p"],
+  ["zellweger","cooper","2009–11 · partners","p"],
+  ["carrey","jmccarthy","2005–10 · partners","p"],
+  ["carrey","ronstadt","c. 1983 · partners","p"],
+  ["ronstadt","jbrown","c. 1977–83 · partners","p"],
+  ["ronstadt","glucas","c. 1984–88 · partners","p"],
+  ["ronstadt","souther","c. 1972–75 · partners","p"],
+  ["julia","mcdermott","c. 1989–90 · engaged","p"],
+  ["julia","kiefer","1990–91 · engaged","p"],
+  ["julia","patric","1991–92 · partners","p"],
+  ["julia","bratt","1998–2001 · partners","p"],
+  ["julia","neeson","c. 1988–89 · partners","p"],
+  ["julia","mattperry","c. 1995–96 · partners","p"],
+  ["mattperry","caplan","2006–12 · partners","p"],
+  ["neeson","mirren","c. 1980–84 · partners","p"],
+  ["neeson","shields","c. 1992 · partners","p"],
+  ["shields","deancain","c. 1994 · partners","p"],
+  ["agassi","streisand","1992–93 · partners","p"],
+  ["streisand","oneal","c. 1970–72 · partners","p"],
+  ["streisand","donjohnson","1988 · partners","p"],
+  ["oneal","fawcett","1979–97 · 2001–09 · partners","p"],
+  ["oneal","anjelica","c. 1975 · partners","p"],
+  ["miley","nickjonas","c. 2006–07 · partners","p"],
+  ["miley","codysimpson","2019–20 · partners","p"],
+  ["codysimpson","gigi","2013–15 · partners","p"],
+  ["nickjonas","selena","2008 · partners","p"],
+  ["selena","bieber","2010–18 · partners","p"],
+  ["selena","weeknd","2017 · partners","p"],
+  ["selena","bennyblanco","2023– · engaged","p"],
+  ["weeknd","bella","2015–19 · partners","p"],
+  ["styles","kendall","c. 2013–14 · partners","p"],
+  ["styles","wilde","2021–22 · partners","p"],
+  ["wilde","sudeikis","2011–20 · engaged","p"],
+  ["kendall","booker","2020–22 · partners","p"],
+  ["pitt","jlewis","1989–93 · partners","p"],
+  ["pitt","givens","c. 1988 · partners","p"],
+  ["bullock","gosling","2001–03 · partners","p"],
+  ["gosling","mcadams","2005–07 · partners","p"],
+  ["gosling","mendes","2011– · partners","p"],
+  ["cher","simmons","1978–79 · partners","p"],
+  ["cher","geffen","1973–75 · partners","p"],
+  ["simmons","dianaross","1980–83 · partners","p"],
+  ["madonna","vanilla","1991–92 · partners","p"],
+  ["madonna","tupac","c. 1994 · partners","p"],
+  ["britney","farrell","2003 · partners","p"],
+  ["elvis","annmargret","1963–64 · partners","p"],
+  ["cage","zang","c. 1993–94 · engaged","p"],
+  ["zang","leo","c. 1996–99 · partners","p"],
+  ["mjackson","tatum","c. 1977–79 · partners","p"],
+  ["halle","aubry","2005–10 · partners","p"],
+  ["halle","vanhunt","2020– · partners","p"],
+  ["prince","sheilae","c. 1987 · engaged","p"],
+  ["prince","electra","c. 1991 · partners","p"],
+  ["prince","basinger","c. 1989–90 · partners","p"],
+  ["goldie","kurt","1983– · partners","p"],
+  ["jada","alsina","c. 2016–17 · partners","p"],
+  ["pacino","keaton","c. 1971–90 · partners","p"],
+  ["pacino","keller","c. 1977–80 · partners","p"],
+  ["pacino","dangelo","1997–2003 · partners","p"],
+  ["deniro","toukie","c. 1988–96 · partners","p"],
+  ["deniro","naomi","c. 1990–92 · partners","p"],
+  ["naomi","tyson","c. 1989 · partners","p"],
+  ["naomi","clayton","1993–94 · engaged","p"],
+  ["naomi","briatore","1998–2003 · partners","p"],
+  ["judd","bolton","c. 1995–97 · partners","p"],
+  ["bolton","sheridan","1992–95 · 2006–08 · engaged","p"],
+  ["hamlin","andress","c. 1979–83 · partners","p"],
+  ["levans","yanni","1989–98 · partners","p"],
+  ["katehudson","bellamy","2011–14 · engaged","p"],
+  ["katehudson","fujikawa","2017– · engaged","p"],
+  ["katehudson","owilson","2006–09 · partners","p"],
+  ["katehudson","arod","2009 · partners","p"],
+  ["owilson","crow","1999–2001 · partners","p"],
+  ["crow","armstrong","2003–06 · engaged","p"],
+  ["crow","clapton","c. 1996–97 · partners","p"],
+  ["clapton","bruni","c. 1989–91 · partners","p"],
+  ["bruni","jagger","1991–95 · partners","p"],
+  ["jagger","jerryhall","1977–99 · partners","p"],
+  ["jagger","lwren","2001–14 · partners","p"],
+  ["jagger","faithfull","1966–70 · partners","p"],
+  ["jerryhall","ferry","c. 1975–77 · engaged","p"],
+  ["judd","mcconaughey","1996 · partners","p"],
+  ["bolton","shields","c. 1991–92 · partners","p"],
+  ["bolton","sabatini","1991 · partners","p"],
+  ["bolton","maples","1991 · partners","p"],
+  ["bolton","hatcher","1992 · partners","p"],
+  ["sabatini","trump","1989 · partners","p"],
+  ["sabatini","rickymartin","1992 · partners","p"],
+  ["nash","coolidge","1971 · partners","p"],
+  ["stills","coolidge","1971 · partners","p"],
+  ["stills","judycollins","1968–69 · partners","p"],
+  ["carly","kristofferson","c. 1971 · partners","p"],
+  ["kristofferson","joplin","1970 · partners","p"],
+  ["ghamilton","taylor","c. 1986–88 · partners","p"],
+  ["rodstewart","brittekland","1975–77 · partners","p"],
+  ["everhart","stallone","1995 · engaged","p"],
+  ["nrichie","djam","2005–06 · engaged","p"],
+  ["djam","mandy","2007–08 · partners","p"],
+  ["mandy","wilmer","2000–02 · partners","p"],
+  ["mandy","braff","2004–06 · partners","p"],
+  ["mandy","roddick","2003–04 · partners","p"],
+  ["braff","pugh","2019–22 · partners","p"],
+  ["hurley","hughgrant","1987–2000 · partners","p"],
+  ["hurley","warne","2011–13 · engaged","p"],
+  ["hughgrant","jemima","2004–07 · partners","p"],
+  ["jemima","brand","2013–14 · partners","p"],
+  ["reese","gyllenhaal","2007–09 · partners","p"],
+  ["phillippe","cornish","c. 2007–10 · partners","p"],
+  ["gyllenhaal","dunst","2002–04 · partners","p"],
+  ["dunst","hedlund","2012–16 · partners","p"],
+  ["lennon","maypang","1973–75 · partners","p"],
+  ["paulmc","asher","1963–68 · engaged","p"],
+  ["streep","cazale","1976–78 · partners","p"],
+  ["oprah","stedman","1986– · partners","p"],
+  ["patric","turlington","c. 1995–2000 · partners","p"],
+  ["eburns","hgraham","c. 1997–2000 · partners","p"],
+  ["hgraham","ledger","2000–01 · partners","p"],
+  ["ledger","watts","2002–04 · partners","p"],
+  ["ledger","mwilliams","2004–07 · partners","p"],
+  ["watts","schreiber","2005–16 · partners","p"],
+  ["crudup","mlparker","1996–2003 · partners","p"],
+  ["crudup","danes","2003–06 · partners","p"],
+  ["mwilliams","jonze","2008–09 · partners","p"],
+  ["mwilliams","segel","2012–13 · partners","p"],
+  ["sofia","tarantino","c. 2003 · partners","p"],
+  ["tarantino","sorvino","1996–98 · partners","p"],
+  ["stiller","flockhart","1999 · partners","p"],
+  ["stiller","peet","c. 1998 · partners","p"],
+  ["kim","rayj","2003–06 · partners","p"],
+  ["rayj","whitney","c. 2009–12 · partners","p"],
+  ["whitney","emurphy","c. 1990–91 · partners","p"],
+  ["emurphy","melb","2006–07 · partners","p"],
+  ["bowie","lear","c. 1973–74 · partners","p"],
+  ["lear","ferry","c. 1973 · partners","p"],
+  ["bowie","sarandon","c. 1983 · partners","p"],
+  ["sarandon","trobbins","1988–2009 · partners","p"],
+  ["sarandon","malle","c. 1975–78 · partners","p"],
+  ["rihanna","chrisbrown","2008–09 · partners","p"],
+  ["rihanna","drake","c. 2009–16 · partners","p"],
+  ["rihanna","asaprocky","2020– · partners","p"],
+  ["drake","jlo","2016–17 · partners","p"],
+  ["drake","serena","c. 2015 · partners","p"],
+  ["serena","common","2008–10 · partners","p"],
+  ["keanu","sofia","c. 1992 · partners","p"],
+  ["keanu","agrant","2019– · partners","p"],
+  ["jlaw","hoult","2010–14 · partners","p"],
+  ["jlaw","martin","2014–15 · partners","p"],
+  ["jlaw","aronofsky","2016–17 · partners","p"],
+  ["aronofsky","weisz","2001–10 · engaged","p"],
+  ["kaia","davidson","2020–21 · partners","p"],
+  ["kaia","abutler","2021–24 · partners","p"],
+  ["abutler","hudgens","2011–20 · partners","p"],
+  ["hudgens","zacefron","2005–10 · partners","p"],
+  ["dylan","baez","1963–65 · partners","p"],
+  ["dylan","mavis","c. 1962–64 · partners","p"],
+  ["baez","jobs","c. 1982–83 · partners","p"],
+  ["elton","jreid","c. 1970–75 · partners","p"],
+  ["freddie","maryaustin","c. 1970–76 · partners","p"],
+  ["freddie","jhutton","1985–91 · partners","p"],
+  ["gwen","kanal","c. 1987–94 · partners","p"],
+  ["shakira","pique","2011–22 · partners","p"],
+  ["eastwood","slocke","1975–89 · partners","p"],
+  ["eastwood","ffisher","1990–95 · partners","p"],
+  ["megryan","rcrowe","2000 · partners","p"],
+  ["megryan","mellencamp","2011–19 · engaged","p"],
+  ["grant","loren","1957–58 · partners","p"],
+  ["rubirosa","zsazsa","c. 1953–54 · partners","p"],
+  ["channing","jessiej","2018–20 · partners","p"],
+  ["channing","zoe","2021–24 · engaged","p"],
+  ["zoe","badgley","c. 2011–13 · partners","p"],
+  ["badgley","lively","2007–10 · partners","p"],
+  ["jennadewan","kazee","2020– · engaged","p"],
+  ["cooper","suki","2013–15 · partners","p"],
+  ["suki","pattinson","2018– · engaged","p"],
+  ["pattinson","kstewart","2009–13 · partners","p"],
+  ["cooper","zoesaldana","2011–12 · partners","p"],
+  ["cooper","huma","c. 2023–24 · partners","p"],
+  ["judy","shaw","c. 1939–40 · partners","p"],
+  ["judy","tyronepower","c. 1942–43 · partners","p"],
+  ["turner","tyronepower","1946–47 · partners","p"],
+  ["turner","hughes","c. 1946 · partners","p"],
+  ["turner","lamas","c. 1951–52 · partners","p"],
+  ["hughes","hepburn","1936–38 · partners","p"],
+  ["hughes","gardner","c. 1943–46 · partners","p"],
+  ["hughes","gingerrogers","c. 1940 · partners","p"],
+  ["hughes","hedy","c. 1941 · partners","p"],
+  ["hepburn","tracy","1941–67 · partners","p"],
+  ["gable","joancrawford","c. 1932–36 · partners","p"],
+  ["joancrawford","tracy","c. 1937 · partners","p"],
+  ["fairbanksjr","dietrich","c. 1937–40 · partners","p"],
+  ["dietrich","gabin","1941–48 · partners","p"],
+  ["wpowell","harlow","1935–37 · engaged","p"],
+  ["hayworth","victormature","c. 1942 · partners","p"],
+  ["hayworth","glennford","c. 1948–52 · partners","p"],
+  ["welles","delrio","1938–41 · partners","p"],
+  ["alykhan","tierney","1953–54 · partners","p"],
+  ["tierney","jfk","c. 1946–47 · partners","p"],
+  ["cassini","gracekelly","1954–55 · partners","p"],
+  ["jfk","monroe","c. 1962 · partners","p"],
+  ["drew","moretti","2002–07 · partners","p"],
+  ["drew","justinlong","2007–10 · partners","p"],
+  ["drew","lukewilson","1996–99 · partners","p"],
+  ["justinlong","seyfried","2013–15 · partners","p"],
+  ["seyfried","dcooper","2008–10 · partners","p"],
+  ["seyfried","phillippe","2010–11 · partners","p"],
+  ["moretti","wiig","2011–13 · partners","p"],
+  ["cox","mkeaton","1989–95 · partners","p"],
+  ["cox","mcdaid","2013– · engaged","p"],
+  ["cox","duritz","c. 1997 · partners","p"],
+  ["duritz","aniston","1995–96 · partners","p"],
+  ["lautner","swift","2009 · partners","p"],
+  ["lautner","lilycollins","2010–11 · partners","p"],
+  ["lautner","blourd","2016–17 · partners","p"],
+  ["lilycollins","jcbower","2012–13 · partners","p"],
+  ["cpine","munn","2009–10 · partners","p"],
+  ["cpine","wallis","2018–22 · partners","p"],
+  ["munn","rodgers","2014–17 · partners","p"],
+  ["wallis","martin","2015–17 · partners","p"],
+  ["jfoxx","holmes","2013–19 · partners","p"],
+  ["kstewart","stella","2016–19 · partners","p"],
+  ["stella","miley","c. 2015 · partners","p"],
+  ["miley","kaitlynn","2019 · partners","p"],
+  ["cara","stvincent","2015–16 · partners","p"],
+  ["cara","benson","2018–20 · partners","p"],
+  ["cara","mrodriguez","2014 · partners","p"],
+  ["mrodriguez","zacefron","2014 · partners","p"],
+  ["benson","geazy","2020–21 · partners","p"],
+  ["geazy","halsey","2017–18 · partners","p"],
+  ["halsey","evanpeters","2019–20 · partners","p"],
+  ["evanpeters","emmaroberts","2012–19 · engaged","p"],
+  ["emmaroberts","hedlund","2019–22 · partners","p"],
+  ["lohan","wilmer","2004 · partners","p"],
+  ["lohan","sronson","2008–09 · partners","p"],
+  ["georgemichael","shields","c. 1985 · partners","p"],
+  ["lilyrose","shake070","2023– · partners","p"],
+  ["lilyrose","chalamet","2018–20 · partners","p"],
+  ["chalamet","lourdes","c. 2013 · partners","p"],
+  ["chalamet","kylie","2023– · partners","p"],
+  ["chalamet","eiza","2020 · partners","p"],
+  ["kylie","travisscott","2017–22 · partners","p"],
+  ["eiza","duhamel","2018 · partners","p"],
+  ["eiza","momoa","2022 · partners","p"],
+  ["paulson","hollandtaylor","2015– · partners","p"],
+  ["paulson","cherryjones","2004–09 · partners","p"],
+  ["page","katemara","c. 2014 · partners","p"],
+  ["samsmith","bflynn","2017–18 · partners","p"],
+  ["emmawatson","chord","2018 · partners","p"],
+  ["chord","emmaroberts","c. 2011–12 · partners","p"],
+  ["krasinski","rashida","2005–06 · partners","p"],
+  ["blunt","buble","2005–08 · partners","p"],
+  ["rashida","markronson","2003–04 · engaged","p"],
+  ["rashida","ezra","2016– · partners","p"],
+  ["rashida","jost","c. 2013 · partners","p"],
+  ["rashida","favreau","2009–10 · partners","p"],
+  ["rashida","tobey","c. 1997 · partners","p"],
+  ["anne","follieri","2004–08 · partners","p"],
+  ["tomholland","zendaya","2021– · partners","p"],
+  ["garfield","emmastone","2011–15 · partners","p"],
+  ["garfield","ritaora","2018–19 · partners","p"],
+  ["ritaora","calvinharris","2013–14 · partners","p"],
+  ["ritaora","robk","2012 · partners","p"],
+  ["emmastone","kieranculkin","c. 2010 · partners","p"],
+  ["branagh","hbc","1994–99 · partners","p"],
+  ["hbc","timburton","2001–14 · partners","p"],
+  ["timburton","lmarie","1992–2001 · engaged","p"],
+  ["timburton","bellucci","2023– · partners","p"],
+  ["poehler","kroll","2013–15 · partners","p"],
+  ["pamiller","pacino","c. 1992–93 · partners","p"],
+  ["kudrow","conan","c. 1988–89 · partners","p"],
+  ["schwimmer","imbruglia","c. 1996–97 · partners","p"],
+  ["schwimmer","avital","2001–02 · partners","p"],
+  ["dakotaj","martin","2017–24 · partners","p"],
+  ["jackman","suttonfoster","2024– · partners","p"],
+  ["heigl","behr","c. 2001–03 · partners","p"],
+  ["grande","bigsean","2015–16 · partners","p"],
+  ["grande","macmiller","2016–18 · partners","p"],
+  ["grande","ethanslater","2023– · partners","p"],
+  ["bigsean","nayarivera","2013–14 · engaged","p"],
+  ["bigsean","jhene","2016–22 · partners","p"],
+  ["carrie2","romo","c. 2006–07 · partners","p"],
+  ["carrie2","chace","2007–08 · partners","p"],
+  ["vergara","cruise","c. 2005 · partners","p"],
+  ["jlh","mayer","2002 · partners","p"],
+  ["jlh","carsondaly","c. 1997–98 · partners","p"],
+  ["jlh","jamiekennedy","2009–10 · partners","p"],
+  ["carsondaly","tarareid","2000–01 · engaged","p"],
+  ["cuoco","galecki","2007–09 · partners","p"],
+  ["cuoco","pelphrey","2022– · partners","p"],
+  ["zooey","jonathanscott","2019– · engaged","p"],
+  ["courtneylove","erlandson","c. 1989–91 · partners","p"],
+  ["courtneylove","norton","1996–99 · partners","p"],
+  ["courtneylove","corgan","c. 1991 · partners","p"],
+  ["kurtcobain","tobivail","c. 1990–91 · partners","p"],
+  ["norton","salma","1999–2003 · partners","p"],
+  ["hamm","westfeldt","1997–2015 · partners","p"],
+  ["connery","turner","c. 1957–58 · partners","p"],
+  ["day","reagan","c. 1951–52 · partners","p"],
+  ["wyman","lewayres","c. 1948 · partners","p"],
+  ["jlc","adamant","c. 1983 · partners","p"],
+  ["adamant","hgraham","c. 1989–92 · partners","p"],
+  ["tonycurtis","monroe","c. 1949 · partners","p"],
+  ["gardner","dominguin","1953–54 · partners","p"],
+  ["gardner","walterchiari","c. 1957–60 · partners","p"],
+  ["gardner","gcscott","c. 1964 · partners","p"],
+  ["bettedavis","hughes","c. 1938 · partners","p"],
+  ["bettedavis","wyler","c. 1938–39 · partners","p"],
+  ["bettedavis","georgebrent","c. 1939–40 · partners","p"],
+  ["jamesdean","pierangeli","1954 · partners","p"],
+  ["jamesdean","andress","1955 · partners","p"],
+  ["diahanncarroll","poitier","c. 1959–68 · partners","p"],
+  ["olivia","hughes","c. 1938–39 · partners","p"],
+  ["olivia","jimmystewart","1939–40 · partners","p"],
+  ["jimmystewart","dietrich","c. 1939 · partners","p"],
+  ["kirkdouglas","tierney","c. 1946 · partners","p"],
+  ["kirkdouglas","dietrich","c. 1943 · partners","p"],
+  ["grable","georgeraft","c. 1940–43 · partners","p"],
+  ["georgeraft","shearer","c. 1942 · partners","p"],
+  ["shearer","jimmystewart","c. 1938 · partners","p"],
+  ["henie","tyronepower","c. 1936–38 · partners","p"],
+  ["horne","joelouis","c. 1934–35 · partners","p"],
+  ["horne","welles","c. 1941–42 · partners","p"],
+  ["maclaine","mitchum","c. 1962 · partners","p"],
+  ["maclaine","montand","c. 1962 · partners","p"],
+  ["montand","piaf","1944–46 · partners","p"],
+  ["montand","monroe","1960 · partners","p"],
+  ["piaf","cerdan","1948–49 · partners","p"],
+  ["novak","sammydavis","1957–58 · partners","p"],
+  ["novak","sinatra","c. 1956–57 · partners","p"],
+  ["peck","bergman","c. 1945 · partners","p"],
+  ["swanson","joekennedy","c. 1927–30 · partners","p"],
+  ["gilbertroland","clarabow","c. 1925–27 · engaged","p"],
+  ["stanwyck","wagner","c. 1952–56 · partners","p"],
+  ["winters","holden","c. 1951 · partners","p"],
+  ["lorettayoung","tracy","c. 1933–34 · partners","p"],
+  ["leigh","finch","c. 1948–56 · partners","p"],
+  ["michaeldouglas","vaccaro","c. 1971–77 · partners","p"],
+  ["czj","macfadyen","1995 · engaged","p"],
+  ["gilda","billmurray","c. 1978–80 · partners","p"],
+  ["gere","martins","1978–86 · partners","p"],
+  ["gere","milford","1971–78 · partners","p"],
+  ["georgemichael","goss","1996–2009 · partners","p"],
+  ["shakira","delarua","2000–10 · partners","p"],
+  ["emurphy","paige","2012– · engaged","p"],
+  ["keanu","syme","1998–2000 · partners","p"],
+  ["bergman","capa","1945–47 · partners","p"],
+  ["bergman","cooper2","c. 1943 · partners","p"],
+  ["rossellini","magnani","c. 1941–49 · partners","p"],
+  ["cooper2","dietrich","c. 1930 · partners","p"],
+  ["cooper2","neal","1947–51 · partners","p"],
+  ["cooper2","lupevelez","1929–31 · partners","p"],
+  ["cooper2","clarabow","1927–29 · partners","p"],
+  ["clarabow","victorfleming","c. 1926 · engaged","p"],
+  ["garbo","johngilbert","1926–29 · partners","p"],
+  ["garbo","stokowski","1937–38 · partners","p"],
+  ["vanderbilt","sinatra","c. 1954 · partners","p"],
+  ["brando","moreno","c. 1954–62 · partners","p"],
+  ["moreno","elvis","1957 · partners","p"],
+  ["brando","monroe","c. 1955 · partners","p"],
+  ["audrey","holden","1954 · partners","p"],
+  ["audrey","wolders","1980–93 · partners","p"],
+  ["holden","spowers","1972–81 · partners","p"],
+  ["holden","gracekelly","c. 1954 · partners","p"],
+  ["chaplin","negri","1922–23 · engaged","p"],
+  ["negri","valentino","1925–26 · partners","p"],
+  ["remarque","dietrich","1937–40 · partners","p"],
+  ["wayne","dietrich","c. 1941–42 · partners","p"],
+  ["burt","sallyfield","1977–82 · partners","p"],
+  ["burt","dinah","1971–75 · partners","p"],
+  ["burt","tammy","c. 1976–77 · partners","p"],
+  ["harriman","murrow","c. 1943–45 · partners","p"],
+  ["harriman","agnelli","c. 1948–53 · partners","p"],
+  ["harriman","alykhan","c. 1948 · partners","p"],
+  ["crosby","gracekelly","c. 1954 · partners","p"],
+  ["crosby","joancaulfield","c. 1947–49 · partners","p"],
+  ["mellencamp","brinkley","2015–16 · partners","p"],
+  ["billyjoel","elle","c. 1982–83 · partners","p"],
+  ["elle","busson","1996–2005 · partners","p"],
+  ["busson","uma","2007–14 · engaged","p"],
+  ["oldman","isabella","1994–96 · partners","p"],
+  ["scorsese","liza","c. 1977 · partners","p"],
+  ["liza","baryshnikov","c. 1974–76 · partners","p"],
+  ["baryshnikov","lange","1976–82 · partners","p"],
+  ["lange","shepard","1982–2009 · partners","p"],
+  ["shepard","joni","1975 · partners","p"],
+  ["shepard","pattismith","1970–71 · partners","p"],
+  ["pattismith","mapplethorpe","1967–72 · partners","p"],
+  ["paulmc","peggylipton","c. 1964–65 · partners","p"],
+  ["peggylipton","elvis","c. 1969 · partners","p"],
+  ["quincy","kinski","1991–95 · partners","p"],
+  ["ringo","lynseydepaul","c. 1976 · partners","p"],
+  ["lynseydepaul","dudleymoore","c. 1972–74 · partners","p"],
+  ["lynseydepaul","jamescoburn","1976–79 · partners","p"],
+  ["tuesdayweld","elvis","1957–58 · partners","p"],
+  ["fonda","dsutherland","1970–72 · partners","p"],
+  ["vadim","deneuve","1961–64 · partners","p"],
+  ["bardot","distel","1958 · partners","p"],
+  ["deneuve","mastroianni","1971–74 · partners","p"],
+  ["bailey","shrimpton","c. 1961–64 · partners","p"],
+  ["shrimpton","stamp","1964–67 · partners","p"],
+  ["stamp","christie","c. 1961–63 · partners","p"],
+  ["beatty","christie","1967–74 · partners","p"],
+  ["mastroianni","dunaway","1968–70 · partners","p"],
+  ["mcqueen","bleigh","c. 1970–72 · partners","p"],
+  ["bleigh","elvis","c. 1970–72 · partners","p"],
+  ["hartnett","scarjo","2005–06 · partners","p"],
+  ["hartnett","seyfried","c. 2012 · partners","p"],
+].map(([source, target, years, kind]) => ({ source, target, years, kind }));
+
+/* ── Adjacency ────────────────────────────────────────────────── */
+const byId = Object.fromEntries(people.map(p => [p.id, p]));
+const adj = {};
+people.forEach(p => adj[p.id] = []);
+bonds.forEach(m => {
+  adj[m.source].push({ other: m.target, years: m.years });
+  adj[m.target].push({ other: m.source, years: m.years });
+});
+people.forEach(p => p.count = adj[p.id].length);
+
+function shortestPath(a, b) {
+  if (a === b) return [a];
+  const prev = { [a]: null };
+  let frontier = [a];
+  while (frontier.length) {
+    const next = [];
+    for (const u of frontier) {
+      for (const { other } of adj[u]) {
+        if (!(other in prev)) {
+          prev[other] = u;
+          if (other === b) {
+            const path = [b];
+            let cur = b;
+            while (prev[cur] !== null) { cur = prev[cur]; path.unshift(cur); }
+            return path;
+          }
+          next.push(other);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
+/* ── Force layout ─────────────────────────────────────────────── */
+const svg = d3.select("#graph");
+const W = () => window.innerWidth, H = () => window.innerHeight;
+svg.attr("viewBox", [0, 0, W(), H()]);
+
+const zoomLayer = svg.append("g");
+const zoom = d3.zoom().scaleExtent([0.25, 3.5])
+  .on("zoom", e => zoomLayer.attr("transform", e.transform));
+svg.call(zoom).on("dblclick.zoom", null);
+
+const sim = d3.forceSimulation(people)
+  .force("link", d3.forceLink(bonds).id(d => d.id).distance(54).strength(0.85))
+  .force("charge", d3.forceManyBody().strength(-200))
+  .force("center", d3.forceCenter(W() * 0.58, H() * 0.5))
+  .force("x", d3.forceX(W() * 0.58).strength(0.05))
+  .force("y", d3.forceY(H() * 0.5).strength(0.07))
+  .force("collide", d3.forceCollide(d => 11 + d.count * 2));
+
+const link = zoomLayer.selectAll("line")
+  .data(bonds).join("line")
+  .attr("class", d => {
+    const era = byId[typeof d.source === "object" ? d.source.id : d.source].era;
+    return "link" + (era === "m" ? " modern" : "") + (d.kind === "p" ? " partner" : "");
+  })
+  .attr("stroke-width", 1.4);
+
+const node = zoomLayer.selectAll("g.node")
+  .data(people).join("g")
+  .attr("class", d => "node" + (d.era === "m" ? " modern" : ""))
+  .call(d3.drag()
+    .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.25).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag",  (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on("end",   (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+/* ── Star magnitude: gentle power curve, scaled labels, halos for the titans ── */
+const nodeR = d => d.count === 0 ? 5 : 5 + 2 * Math.pow(d.count, 1.2);
+const hubCut = [...people].sort((a, b) => b.count - a.count)[9]?.count ?? Infinity;
+const isTitan = d => d.count >= hubCut && d.count > 0;
+
+node.filter(isTitan).append("circle")
+  .attr("class", "halo")
+  .attr("r", d => nodeR(d) + 10)
+  .attr("fill", "none")
+  .attr("stroke", "#e8c97a")
+  .attr("stroke-width", 1)
+  .attr("opacity", 0.18);
+node.filter(isTitan).append("circle")
+  .attr("class", "halo")
+  .attr("r", d => nodeR(d) + 5)
+  .attr("fill", "none")
+  .attr("stroke", "#e8c97a")
+  .attr("stroke-width", 1.6)
+  .attr("opacity", 0.4);
+
+node.append("circle").attr("r", nodeR);
+node.append("text")
+  .attr("dy", d => -(nodeR(d) + 5.5))
+  .style("font-size", d => (d.count === 0 ? 7 : Math.min(7 + 2.2 * Math.pow(d.count, 1.15), 30)) + "px")
+  .style("font-weight", d => isTitan(d) ? 600 : 400)
+  .style("letter-spacing", d => isTitan(d) ? "1.5px" : null)
+  .style("fill", d => isTitan(d) ? "#e8c97a" : null)
+  .text(d => d.name);
+
+sim.on("tick", () => {
+  link.attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+      .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+  node.attr("transform", d => `translate(${d.x},${d.y})`);
+});
+
+window.addEventListener("resize", () => svg.attr("viewBox", [0, 0, W(), H()]));
+
+/* ── Selection & chain mode ───────────────────────────────────── */
+const card = document.getElementById("card");
+const chainEl = document.getElementById("chain");
+const clearBtn = document.getElementById("clear");
+let selection = [];
+
+function renderCard(id) {
+  const p = byId[id];
+  const rows = adj[id]
+    .map(({ other, years }) =>
+      `<div class="marriage"><button class="to" data-id="${other}">${byId[other].name}</button><span class="yrs">${years}</span></div>`)
+    .join("");
+  const note = p.count === 0
+    ? `<div class="empty">No mappable connections — married since 1966 to a private citizen, and StarCrossed maps public figures only. Some loves stay off the map.</div>`
+    : "";
+  card.hidden = false;
+  card.innerHTML = `<h2>${p.name}</h2><div class="role">${p.role} · ${p.count} connection${p.count === 1 ? "" : "s"}</div>${rows}${note}`;
+  card.querySelectorAll(".to").forEach(el =>
+    el.addEventListener("click", () => select(el.dataset.id)));
+}
+
+function resetCard() {
+  card.hidden = true;
+  card.innerHTML = "";
+}
+
+function paint() {
+  node.classed("selected", d => selection.includes(d.id))
+      .classed("lit", false).classed("endpoint", false).classed("dim", false);
+  link.classed("lit", false).classed("dim", false);
+  chainEl.innerHTML = "";
+  clearBtn.hidden = selection.length === 0;
+  syncInputs();
+
+  if (selection.length === 1) {
+    const id = selection[0];
+    const hood = new Set([id, ...adj[id].map(e => e.other)]);
+    node.classed("dim", d => !hood.has(d.id));
+    link.classed("dim", d => d.source.id !== id && d.target.id !== id)
+        .classed("lit", d => d.source.id === id || d.target.id === id);
+    renderCard(id);
+  }
+
+  if (selection.length === 2) {
+    const [a, b] = selection;
+    const path = shortestPath(a, b);
+    renderCard(b);
+    if (path) {
+      const onPath = new Set(path);
+      const seg = new Set();
+      for (let i = 0; i < path.length - 1; i++) seg.add([path[i], path[i+1]].sort().join("|"));
+      node.classed("dim", d => !onPath.has(d.id))
+          .classed("lit", d => onPath.has(d.id))
+          .classed("endpoint", d => d.id === a || d.id === b);
+      link.classed("dim", d => !seg.has([d.source.id, d.target.id].sort().join("|")))
+          .classed("lit", d => seg.has([d.source.id, d.target.id].sort().join("|")));
+      const hops = path.length - 1;
+      chainEl.innerHTML =
+        path.map(id => `<span class="path-step">${byId[id].name}</span>`).join(`<span class="path-sep">→</span>`) +
+        `<span class="verdict">${hops} link${hops === 1 ? "" : "s"} apart</span>`;
+    } else {
+      node.classed("dim", d => !selection.includes(d.id));
+      link.classed("dim", true);
+      chainEl.innerHTML = `<span class="none">No chain connects ${byId[a].name} and ${byId[b].name} — separate constellations.</span>`;
+    }
+  }
+
+  if (selection.length === 0) resetCard();
+}
+
+function select(id) {
+  if (selection.includes(id)) selection = selection.filter(s => s !== id);
+  else if (selection.length >= 2) selection = [selection[1], id];
+  else selection = [...selection, id];
+  paint();
+}
+
+function setEndpoint(slot, id) {
+  if (slot === 0) selection = [id, selection[1]].filter(Boolean);
+  else selection = [selection[0], id].filter(Boolean);
+  paint();
+  if (selection.length === 2) {
+    const path = shortestPath(selection[0], selection[1]);
+    fitToNodes(path || selection);
+  } else {
+    focusNode(id);
+  }
+}
+
+function focusNode(id) {
+  const d = byId[id];
+  if (d.x == null) return;
+  const t = d3.zoomIdentity.translate(W() / 2 + 80 - d.x * 1.15, H() / 2 - d.y * 1.15).scale(1.15);
+  svg.transition().duration(600).call(zoom.transform, t);
+}
+
+function fitToNodes(ids) {
+  const pts = ids.map(id => byId[id]).filter(d => d && d.x != null);
+  if (!pts.length) return;
+  const x0 = Math.min(...pts.map(d => d.x)), x1 = Math.max(...pts.map(d => d.x));
+  const y0 = Math.min(...pts.map(d => d.y)), y1 = Math.max(...pts.map(d => d.y));
+  const pad = 90, panelW = window.innerWidth > 640 ? 340 : 0;
+  const availW = W() - panelW, availH = H();
+  const scale = Math.max(0.3, Math.min(1.5,
+    Math.min(availW / (x1 - x0 + pad * 2), availH / (y1 - y0 + pad * 2))));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const t = d3.zoomIdentity
+    .translate(panelW + availW / 2 - cx * scale, availH / 2 - cy * scale)
+    .scale(scale);
+  svg.transition().duration(750).call(zoom.transform, t);
+}
+
+/* ── Hover preview: person + their connections, no click needed ── */
+function hoverHighlight(id) {
+  if (selection.length === 2) return;   // don't fight an active chain
+  const hood = new Set([id, ...adj[id].map(e => e.other)]);
+  // highlight only — no fading; dimming is reserved for click selection
+  node.classed("lit", d => hood.has(d.id));
+  link.classed("lit", d => d.source.id === id || d.target.id === id);
+}
+node.on("mouseover", (e, d) => hoverHighlight(d.id));
+node.on("mouseout", () => { if (selection.length !== 2) paint(); });
+
+node.on("click", (e, d) => { e.stopPropagation(); select(d.id); });
+svg.on("click", () => { selection = []; paint(); });
+clearBtn.addEventListener("click", () => { selection = []; paint(); });
+window.addEventListener("keydown", e => { if (e.key === "Escape") { selection = []; paint(); hideResults(); } });
+
+/* ── Two-endpoint search ──────────────────────────────────────── */
+const inputA = document.getElementById("searchA");
+const inputB = document.getElementById("searchB");
+const resultsEl = document.getElementById("results");
+
+function hideResults() { resultsEl.hidden = true; resultsEl.innerHTML = ""; }
+
+function syncInputs() {
+  const nameOf = i => selection[i] ? byId[selection[i]].name : "";
+  if (document.activeElement !== inputA) inputA.value = nameOf(0);
+  if (document.activeElement !== inputB) inputB.value = nameOf(1);
+}
+
+function attachSearch(input, slot) {
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { hideResults(); return; }
+    const matches = people.filter(p => p.name.toLowerCase().includes(q)).slice(0, 6);
+    if (!matches.length) { hideResults(); return; }
+    resultsEl.innerHTML = matches
+      .map(p => `<button data-id="${p.id}">${p.name}<span class="r-role">${p.role}</span></button>`)
+      .join("");
+    resultsEl.hidden = false;
+    resultsEl.querySelectorAll("button").forEach(el =>
+      el.addEventListener("click", () => {
+        hideResults();
+        setEndpoint(slot, el.dataset.id);
+        if (slot === 0 && selection.length < 2) inputB.focus();
+        else input.blur();
+      }));
+  });
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      const first = resultsEl.querySelector("button");
+      if (first) first.click();
+    }
+  });
+}
+attachSearch(inputA, 0);
+attachSearch(inputB, 1);
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".search")) hideResults();
+});
+</script>
+</body>
+</html>
